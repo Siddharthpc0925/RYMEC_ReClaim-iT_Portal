@@ -6,11 +6,15 @@ const { authenticate } = require('../middleware/auth');
 const { checkClaimRateLimit, FRAUD_FLAG_THRESHOLD } = require('../lib/duplicateGuard');
 
 // POST /api/claims (Submit a claim for a found item)
-router.post('/', authenticate, (req, res) => {
+router.post('/', authenticate, async (req, res) => {
   const { item_id, message, answer } = req.body;
 
   if (!item_id) {
     return res.status(400).json({ error: 'Item ID is required' });
+  }
+
+  if (typeof db.getAllItemsFromDatabase === 'function') {
+    await db.getAllItemsFromDatabase();
   }
 
   const item = db.items.find(i => i.id === item_id);
@@ -258,7 +262,10 @@ router.post('/:id/share-contact', authenticate, (req, res) => {
 });
 
 // GET /api/claims/my-claims (Student's submitted claims)
-router.get('/my-claims', authenticate, (req, res) => {
+router.get('/my-claims', authenticate, async (req, res) => {
+  if (typeof db.getAllItemsFromDatabase === 'function') {
+    await db.getAllItemsFromDatabase();
+  }
   const userClaims = db.claims
     .filter(c => c.claimant_id === req.user.id)
     .map(c => {
@@ -291,7 +298,10 @@ router.get('/my-claims', authenticate, (req, res) => {
 });
 
 // GET /api/claims/incoming (Claims on items reported by current user)
-router.get('/incoming', authenticate, (req, res) => {
+router.get('/incoming', authenticate, async (req, res) => {
+  if (typeof db.getAllItemsFromDatabase === 'function') {
+    await db.getAllItemsFromDatabase();
+  }
   const userItemIds = new Set(
     db.items.filter(i => i.user_id === req.user.id).map(i => i.id)
   );

@@ -146,7 +146,7 @@ router.post('/verify-otp', async (req, res) => {
     user.verification_code = null;
 
     const token = jwt.sign(
-      { id: user.id, role: user.role, roll_no: user.roll_no },
+      { id: String(user.id), email: user.email, role: user.role, roll_no: user.roll_no },
       JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -306,7 +306,7 @@ router.post('/login', async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: user.id, role: user.role, roll_no: user.roll_no },
+      { id: String(user.id), email: user.email, role: user.role, roll_no: user.roll_no },
       JWT_SECRET,
       { expiresIn: '7d' }
     );

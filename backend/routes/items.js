@@ -5,7 +5,7 @@ const { authenticate, optionalAuthenticate } = require('../middleware/auth');
 const { checkReportRateLimit, checkDuplicateReport } = require('../lib/duplicateGuard');
 
 // GET /api/items (C3 Browse & Search)
-router.get('/', optionalAuthenticate, (req, res) => {
+router.get('/', optionalAuthenticate, async (req, res) => {
   const {
     type,
     category,
@@ -17,7 +17,7 @@ router.get('/', optionalAuthenticate, (req, res) => {
     limit = 12
   } = req.query;
 
-  let list = db.getPublicItems(req.user);
+  let list = await db.getPublicItemsAsync(req.user);
 
   // Filter by Type (LOST / FOUND)
   if (type && (type === 'LOST' || type === 'FOUND')) {
@@ -80,7 +80,10 @@ router.get('/locations/list', (req, res) => {
 });
 
 // GET /api/items/:id (C4 Item Details)
-router.get('/:id', optionalAuthenticate, (req, res) => {
+router.get('/:id', optionalAuthenticate, async (req, res) => {
+  if (typeof db.getAllItemsFromDatabase === 'function') {
+    await db.getAllItemsFromDatabase();
+  }
   const item = db.getItemById(req.params.id, req.user);
   if (!item) {
     return res.status(404).json({ error: 'Item not found or restricted' });
@@ -258,7 +261,11 @@ router.post('/', authenticate, async (req, res) => {
 
   // Persist to Neon Postgres items table
   if (typeof db.saveItemToDatabase === 'function') {
-    db.saveItemToDatabase(newItem).catch(err => console.warn('[DB] Item DB persist warning:', err.message));
+    try {
+      await db.saveItemToDatabase(newItem);
+    } catch (err) {
+      console.warn('[DB] Item DB persist warning:', err.message);
+    }
   }
 
   const locObj = db.locations.find(l => l.id === location_id);
