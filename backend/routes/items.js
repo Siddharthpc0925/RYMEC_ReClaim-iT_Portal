@@ -171,9 +171,18 @@ router.post('/', authenticate, async (req, res) => {
   const resolvedLocationOther = (location_other || location_spot || req.body.location || '').trim();
   const resolvedVerifyQuestion = (verify_question || secret_question || '').trim() || null;
 
-  // Validation: Ensure mandatory core fields are present
-  if (!type || !title || !category || !description) {
-    return res.status(400).json({ error: 'Please provide all mandatory fields (type, title, category, description).' });
+  // Validation: Ensure mandatory core fields are present with friendly, specific messages
+  if (!type) {
+    return res.status(400).json({ error: 'Please choose whether the item was LOST or FOUND.' });
+  }
+  if (!title || !title.trim()) {
+    return res.status(400).json({ error: 'Please provide an item title (e.g. Casio Scientific Calculator or Black Leather Wallet).' });
+  }
+  if (!category || !category.trim()) {
+    return res.status(400).json({ error: 'Please select a valid item category.' });
+  }
+  if (!description || !description.trim()) {
+    return res.status(400).json({ error: 'Please provide a detailed description (e.g. brand, stickers, scratches, or where it was last seen).' });
   }
 
   // Rate Limiting (U15)

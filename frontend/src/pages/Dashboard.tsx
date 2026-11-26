@@ -512,7 +512,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ navigate }) => {
                           </span>
                         )}
                       </div>
-                      <p className="text-white font-medium">"{claim.claimant_answer}"</p>
+                      <p className="text-white font-medium">"{claim.claimant_answer || claim.answer || 'No answer submitted'}"</p>
                     </div>
                   </div>
 

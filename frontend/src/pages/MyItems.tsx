@@ -260,7 +260,7 @@ export const MyItems: React.FC<MyItemsProps> = ({ navigate }) => {
                   {claim.item_title || 'your reported item'}
                 </span>
                 <br />
-                <span className="muted">“{claim.message || claim.verification_answers}”</span>
+                <span className="muted">“{claim.message || claim.answer || (claim as any).verification_answers || 'No message'}”</span>
               </p>
               <div className="claim-actions">
                 <button

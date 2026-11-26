@@ -284,10 +284,10 @@ export const ItemDetail: React.FC<ItemDetailProps> = ({ itemId, navigate }) => {
                 {error && <span className="field-error">{error}</span>}
 
                 {/* Secret Question if Finder configured one */}
-                {item.secret_question && (
+                {(item.verify_question || item.secret_question) && (
                   <div className="form-field full">
                     <label className="text-amber-300 font-bold">
-                      Finder's Verification Question: “{item.secret_question}”
+                      Finder's Verification Question: “{item.verify_question || item.secret_question}”
                     </label>
                     <input
                       type="text"

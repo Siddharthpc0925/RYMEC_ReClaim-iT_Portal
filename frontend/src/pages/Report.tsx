@@ -424,10 +424,13 @@ export const Report: React.FC<ReportProps> = ({
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Provide distinctive marks, stickers, engraving, scratches, condition or context..."
+              placeholder="e.g. Casio fx-991ES with blue name sticker on back, lost near Bench 3 in Lab 2..."
               required
               className="w-full glass-input px-4 py-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none resize-none"
             />
+            <p className="text-[11px] text-slate-400">
+              Tip: Include brand, physical condition, distinctive stickers, scratches, or exact spot where last seen.
+            </p>
           </div>
 
           {/* 4. Colour, Brand & Date */}

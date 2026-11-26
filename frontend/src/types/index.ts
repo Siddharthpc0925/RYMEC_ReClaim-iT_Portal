@@ -27,6 +27,11 @@ export interface User {
   points: number;
   fraud_claims: number;
   flagged: boolean;
+  department?: string;
+  branch?: string;
+  section?: string;
+  academic_year?: string;
+  accommodation?: string;
   created_at: string;
 }
 
@@ -56,10 +61,15 @@ export interface Item {
   location_slug?: string;
   location_parent?: string;
   location_other?: string | null;
+  location_spot?: string | null;
+  location?: string | null;
   occurred_at: string;
+  event_time?: string | null;
   image_path?: string | null;
   held_at?: string | null;
   verify_question?: string | null;
+  secret_question?: string | null;
+  claims_count?: number;
   is_anonymous: boolean;
   is_private?: boolean;
   id_roll_no?: string | null;
@@ -102,8 +112,10 @@ export interface Claim {
   claimant_id?: string;
   claimant_name?: string;
   claimant_roll?: string;
+  claimant_answer?: string;
   message?: string;
   answer?: string;
+  verification_answers?: any;
   verify_question?: string;
   closeMatchHint?: boolean;
   status: ClaimStatus;
