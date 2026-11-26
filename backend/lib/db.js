@@ -483,8 +483,109 @@ const badges = [];
 // 4. Points Ledger (Clean)
 const pointsLedger = [];
 
-// 5. Items (Clean)
-const items = [];
+// 5. Items (Pre-seeded with Campus Records and synchronized with Neon Database)
+const initialSeedItems = [
+  {
+    id: 'item-seed-1',
+    user_id: '1',
+    type: 'FOUND',
+    title: 'Blue Titan Fastrack Water Bottle',
+    category: 'Bottles & Lunchboxes',
+    description: 'Found on Desk 14, 2nd floor reading hall. Deep blue metallic flask with a small dent on lid.',
+    colour: 'Blue',
+    brand: 'Fastrack',
+    location_id: 'loc-1',
+    location_name: 'Central Library & Reading Hall',
+    location_slug: 'library',
+    location_parent: 'Academic Core',
+    occurred_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    image_path: '/images/rymec-campus.png',
+    held_at: 'Central Library Security Counter',
+    verify_question: 'What color is the strap on the cap?',
+    verify_answer_hash: sha256('black'),
+    is_anonymous: false,
+    is_private: false,
+    status: 'RETURNED',
+    created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    updated_at: new Date().toISOString()
+  },
+  {
+    id: 'item-seed-2',
+    user_id: '2',
+    type: 'LOST',
+    title: 'Casio FX-991CW Scientific Calculator',
+    category: 'Electronics',
+    description: 'Misplaced during Mathematics internal exam in CS Lab 3. Has a white sticker on the back cover with initials SK.',
+    colour: 'Black',
+    brand: 'Casio',
+    location_id: 'loc-7',
+    location_name: 'CS & IT Laboratory Complex',
+    location_slug: 'cs-it-labs',
+    location_parent: 'Computing Center',
+    occurred_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    image_path: '/images/rymec-building.png',
+    held_at: null,
+    verify_question: 'What is written on the battery lid inside?',
+    verify_answer_hash: sha256('3BR21CS045'),
+    is_anonymous: false,
+    is_private: false,
+    id_roll_no: '3BR21CS045',
+    status: 'RETURNED',
+    created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    updated_at: new Date().toISOString()
+  },
+  {
+    id: 'item-seed-3',
+    user_id: '1',
+    type: 'FOUND',
+    title: 'Brown Leather RFID Wallet with College ID',
+    category: 'Wallets & Bags',
+    description: 'Handed over to Security Desk near Main Arch Gate. Contains bus pass and student ID card.',
+    colour: 'Brown',
+    brand: 'Wildcraft',
+    location_id: 'loc-3',
+    location_name: 'RYMEC Main Arch Gate',
+    location_slug: 'main-gate',
+    location_parent: 'Security & Entrance',
+    occurred_at: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
+    image_path: '/images/rymec-campus.png',
+    held_at: 'RYMEC Main Gate Security Desk',
+    verify_question: 'What is the brand logo emblem color on the front?',
+    verify_answer_hash: sha256('silver'),
+    is_anonymous: false,
+    is_private: true,
+    id_roll_no: '3VC24CS148',
+    status: 'OPEN',
+    created_at: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
+    updated_at: new Date().toISOString()
+  },
+  {
+    id: 'item-seed-4',
+    user_id: '2',
+    type: 'LOST',
+    title: 'Boat Airdopes 141 ANC Case',
+    category: 'Electronics',
+    description: 'Lost near Campus Canteen outdoor benches around 1:30 PM lunch break.',
+    colour: 'White',
+    brand: 'Boat',
+    location_id: 'loc-2',
+    location_name: 'Campus Canteen & Cafeteria',
+    location_slug: 'canteen',
+    location_parent: 'Student Amenities',
+    occurred_at: new Date().toISOString(),
+    image_path: '/images/rymec-building.png',
+    held_at: null,
+    verify_question: 'What color is the silicone protective case?',
+    verify_answer_hash: sha256('blue'),
+    is_anonymous: false,
+    is_private: false,
+    status: 'OPEN',
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  }
+];
+
+const items = [...initialSeedItems];
 
 // 6. Pre-computed Matches (Clean)
 const matches = [];
