@@ -7,8 +7,8 @@ let transporter = null;
 const devEmailOutbox = [];
 
 function initEmailTransporter() {
-  const user = process.env.SMTP_USER || process.env.GMAIL_USER || 'rymec.ismart12@gmail.com';
-  const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASS || 'ofmjheywujdzmvdb';
+  const user = process.env.SMTP_USER || process.env.GMAIL_USER || '';
+  const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASS || '';
 
   if (user && pass) {
     try {

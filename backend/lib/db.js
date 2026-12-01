@@ -1017,10 +1017,11 @@ const db = {
 
 const { Pool } = require('pg');
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://neondb_owner:npg_v6jYWOA8ygeX@ep-floral-resonance-bfbsw5as-pooler.c-5.us-west-2.aws.neon.tech/neondb?sslmode=require';
+const DATABASE_URL = process.env.DATABASE_URL || '';
 
 let pool = null;
 function getPool() {
+  if (!DATABASE_URL) return null;
   if (!pool) {
     try {
       pool = new Pool({

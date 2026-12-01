@@ -32,7 +32,10 @@ function optionalAuthenticate(req, res, next) {
     const token = authHeader.split(' ')[1];
     try {
       const decoded = jwt.verify(token, JWT_SECRET);
-      req.user = db.profiles.find(p => p.id === decoded.id) || null;
+      req.user = db.profiles.find(p =>
+        String(p.id) === String(decoded.id) ||
+        (decoded.email && p.email && p.email.toLowerCase() === decoded.email.toLowerCase())
+      ) || null;
     } catch (err) {
       req.user = null;
     }
