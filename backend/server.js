@@ -13,7 +13,6 @@ const watchlistRoutes = require('./routes/watchlist');
 const leaderboardRoutes = require('./routes/leaderboard');
 const adminRoutes = require('./routes/admin');
 const maintenanceRoutes = require('./routes/maintenance');
-const whatsappRoutes = require('./routes/whatsapp');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -42,7 +41,6 @@ app.use(['/api/watchlist', '/watchlist'], watchlistRoutes);
 app.use(['/api/leaderboard', '/leaderboard'], leaderboardRoutes);
 app.use(['/api/admin', '/admin'], adminRoutes);
 app.use(['/api/maintenance', '/maintenance'], maintenanceRoutes);
-app.use(['/api/whatsapp', '/whatsapp'], whatsappRoutes);
 
 // Health check
 app.get(['/api/health', '/health'], (req, res) => {

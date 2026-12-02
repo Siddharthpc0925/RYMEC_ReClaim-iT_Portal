@@ -278,14 +278,6 @@ export const ReClaimChatbot: React.FC = () => {
                 <QrCode className="w-3 h-3 text-emerald-300" />
                 Handover QR
               </button>
-              <a
-                href={`https://wa.me/14155238886?text=${encodeURIComponent(user?.roll_no ? `STATUS ${user.roll_no}` : 'MY REPORTS')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-[10px] font-semibold text-emerald-300 flex items-center gap-1 whitespace-nowrap"
-              >
-                WhatsApp Bot
-              </a>
             </div>
 
             {/* Messages Area */}
