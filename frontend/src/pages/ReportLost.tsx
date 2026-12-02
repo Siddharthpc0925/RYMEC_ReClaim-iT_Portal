@@ -15,13 +15,20 @@ export const ReportLost: React.FC<ReportLostProps> = ({ navigate }) => {
   }, []);
 
   const handleSubmit = async (data: any) => {
-    await api.createItem({
+    const res = await api.createItem({
       ...data,
       type: 'LOST',
       colour: data.colour || data.color || 'Not specified',
       occurred_at: data.occurred_at || data.event_time,
       location_other: data.location_other || data.location_spot
     });
+    window.dispatchEvent(
+      new CustomEvent('rymec:notification', {
+        detail: {
+          message: `🔍 Lost Report Registered: "${res.item?.title || data.title}". Handover Code: ${res.item?.handover_code || 'Ready on Handover Desk'}`,
+        },
+      })
+    );
     navigate('/my-items');
   };
 

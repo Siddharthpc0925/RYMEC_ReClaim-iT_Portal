@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
-const { db, sha256, levenshteinDistance } = require('../lib/db');
+const { db, sha256, sha256CaseSensitive, generateCaseSensitiveCode, levenshteinDistance, sendEmail } = require('../lib/db');
 const { authenticate } = require('../middleware/auth');
 const { checkClaimRateLimit, FRAUD_FLAG_THRESHOLD } = require('../lib/duplicateGuard');
 
@@ -102,6 +102,17 @@ router.post('/', authenticate, async (req, res) => {
     created_at: now
   });
 
+  const finderUser = db.profiles.find(p => String(p.id) === String(item.user_id));
+  if (finderUser && finderUser.email) {
+    await sendEmail({
+      to: finderUser.email,
+      subject: `New Ownership Claim for "${item.title}"`,
+      body: `Hello ${finderUser.name},\n\n${req.user.name} (${req.user.roll_no}) submitted a claim for "${item.title}". Please review their verification answer in your Dashboard or My Items.`,
+      itemTitle: item.title,
+      metadata: { eventType: 'claim', Claimant: req.user.name, Roll: req.user.roll_no }
+    });
+  }
+
   res.status(201).json({
     message: 'Claim submitted successfully. The finder has been notified to verify your answer.',
     claim: newClaim
@@ -109,7 +120,7 @@ router.post('/', authenticate, async (req, res) => {
 });
 
 // POST /api/claims/:id/decide (Approve or Reject claim)
-router.post('/:id/decide', authenticate, (req, res) => {
+router.post('/:id/decide', authenticate, async (req, res) => {
   const { decision, is_fraudulent = false } = req.body; // 'APPROVE' or 'REJECT'
   const claim = db.claims.find(c => c.id === req.params.id);
 
@@ -117,12 +128,15 @@ router.post('/:id/decide', authenticate, (req, res) => {
     return res.status(404).json({ error: 'Claim not found' });
   }
 
+  if (typeof db.getAllItemsFromDatabase === 'function') {
+    await db.getAllItemsFromDatabase();
+  }
   const item = db.items.find(i => i.id === claim.item_id);
   if (!item) {
     return res.status(404).json({ error: 'Item not found' });
   }
 
-  const isFinder = item.user_id === req.user.id;
+  const isFinder = String(item.user_id) === String(req.user.id);
   const isAdmin = req.user.role === 'ADMIN';
 
   if (!isFinder && !isAdmin) {
@@ -132,9 +146,9 @@ router.post('/:id/decide', authenticate, (req, res) => {
   const now = new Date();
 
   if (decision === 'APPROVE') {
-    // Generate 6-digit random handover code (U3)
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const hash = sha256(code);
+    // Generate 6-character unique case-sensitive handover code (U3)
+    const code = generateCaseSensitiveCode(6);
+    const hash = sha256CaseSensitive(code);
     const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
 
     claim.status = 'APPROVED';
@@ -147,6 +161,9 @@ router.post('/:id/decide', authenticate, (req, res) => {
     // Update item status to CLAIMED
     item.status = 'CLAIMED';
     item.updated_at = now.toISOString();
+    if (typeof db.saveItemToDatabase === 'function') {
+      await db.saveItemToDatabase(item);
+    }
 
     // Custody event (U3)
     db.custodyEvents.push({
@@ -155,7 +172,7 @@ router.post('/:id/decide', authenticate, (req, res) => {
       claim_id: claim.id,
       actor_id: req.user.id,
       action: 'CLAIM_APPROVED',
-      note: `Claim approved by ${req.user.name}. 6-digit secure handover code generated (valid 48 hrs).`,
+      note: `Claim approved by ${req.user.name}. 6-character case-sensitive handover code generated (valid 48 hrs).`,
       created_at: now.toISOString()
     });
 
@@ -163,11 +180,22 @@ router.post('/:id/decide', authenticate, (req, res) => {
     db.notifications.push({
       id: `notif-${Date.now()}-appr`,
       user_id: claim.claimant_id,
-      message: `🎉 Claim Approved for "${item.title}"! Your handover code is ${code}. Present this code or QR to complete the handover.`,
-      link: `/dashboard`,
+      message: `🎉 Claim Approved for "${item.title}"! Your case-sensitive handover code is ${code}. Present this code or QR to complete the handover.`,
+      link: `/handover`,
       is_read: false,
       created_at: now.toISOString()
     });
+
+    const claimantUser = db.profiles.find(p => String(p.id) === String(claim.claimant_id));
+    if (claimantUser && claimantUser.email) {
+      await sendEmail({
+        to: claimantUser.email,
+        subject: `Claim Approved! Your Handover Code for "${item.title}"`,
+        body: `Hello ${claimantUser.name},\n\nYour ownership claim for "${item.title}" has been APPROVED!\n\nCase-Sensitive 6-Character Handover Code: ${code}\nPresent this code or its QR code at the Handover Desk (/handover) to complete verification.`,
+        itemTitle: item.title,
+        metadata: { eventType: 'claim_approved', 'Handover Code (Case-Sensitive)': code }
+      });
+    }
 
     return res.json({
       message: 'Claim approved successfully',

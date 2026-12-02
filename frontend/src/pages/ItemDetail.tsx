@@ -12,6 +12,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { TypePill, StatusPill } from '../components/items/ItemCard';
+import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { Item } from '../types';
@@ -267,9 +268,69 @@ export const ItemDetail: React.FC<ItemDetailProps> = ({ itemId, navigate }) => {
             )}
 
             {isOwner && (
-              <div className="notice-card" style={{ marginTop: '16px' }}>
-                <ShieldCheck size={16} />
-                <span>You posted this report. You can track incoming claims in your My Items tab.</span>
+              <div className="space-y-3" style={{ marginTop: '16px' }}>
+                <div className="notice-card">
+                  <ShieldCheck size={16} />
+                  <span>You posted this report. You can mark it resolved or view your QR handover pass below.</span>
+                </div>
+
+                {(item as any).handover_code && (
+                  <div className="glass rounded-2xl p-4 border border-white/15 flex items-center gap-4">
+                    <div className="bg-white p-2 rounded-xl flex-shrink-0">
+                      <QRCodeSVG
+                        value={`RYMEC-HANDOVER:${(item as any).handover_code}:${item.id}`}
+                        size={76}
+                        level="M"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
+                        6-Char Case-Sensitive Handover Code
+                      </div>
+                      <div className="font-mono text-lg font-black tracking-widest text-indigo-300">
+                        {(item as any).handover_code}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/handover')}
+                        className="text-xs text-emerald-400 hover:underline font-semibold"
+                      >
+                        Open Handover Desk &rarr;
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={async () => {
+                    const nextStatus = item.status === 'RETURNED' ? 'OPEN' : 'RETURNED';
+                    setSubmitting(true);
+                    try {
+                      await api.updateItem(item.id, { status: nextStatus });
+                      window.dispatchEvent(
+                        new CustomEvent('rymec:notification', {
+                          detail: {
+                            message:
+                              nextStatus === 'RETURNED'
+                                ? `✅ Case Resolved: "${item.title}" marked as RETURNED.`
+                                : `🔄 Case Reopened: "${item.title}" set to OPEN.`,
+                          },
+                        })
+                      );
+                      await loadItem();
+                    } catch (err: any) {
+                      setError(err.message || 'Failed to update status');
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  }}
+                  className="button button-primary button-block"
+                >
+                  <Check size={15} />
+                  <span>{item.status === 'RETURNED' ? 'Reopen Report' : 'Mark Resolved (Returned)'}</span>
+                </button>
               </div>
             )}
 

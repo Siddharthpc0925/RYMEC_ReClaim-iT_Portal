@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { db, sha256 } = require('../lib/db');
+const { db, sha256, generateCaseSensitiveCode, sendEmail } = require('../lib/db');
 const { authenticate, optionalAuthenticate } = require('../middleware/auth');
 const { checkReportRateLimit, checkDuplicateReport } = require('../lib/duplicateGuard');
 
@@ -12,12 +12,21 @@ router.get('/', optionalAuthenticate, async (req, res) => {
     location,
     status,
     search,
+    my_items,
     sort = 'newest',
     page = 1,
-    limit = 12
+    limit
   } = req.query;
 
   let list = await db.getPublicItemsAsync(req.user);
+
+  // Filter by current user's own reports
+  if (my_items === 'true') {
+    if (!req.user) {
+      return res.json({ items: [], totalItems: 0, totalPages: 1, currentPage: 1 });
+    }
+    list = list.filter(i => String(i.user_id) === String(req.user.id));
+  }
 
   // Filter by Type (LOST / FOUND)
   if (type && (type === 'LOST' || type === 'FOUND')) {
@@ -61,7 +70,8 @@ router.get('/', optionalAuthenticate, async (req, res) => {
 
   // Pagination
   const pageNum = Math.max(1, parseInt(page, 10) || 1);
-  const pageSize = Math.max(1, Math.min(50, parseInt(limit, 10) || 12));
+  const defaultLimit = my_items === 'true' ? 50 : 12;
+  const pageSize = Math.max(1, Math.min(50, parseInt(limit, 10) || defaultLimit));
   const totalItems = list.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
   const paginated = list.slice((pageNum - 1) * pageSize, pageNum * pageSize);
@@ -231,6 +241,7 @@ router.post('/', authenticate, async (req, res) => {
   }
 
   const itemId = `item-${Date.now()}`;
+  const handoverCode = generateCaseSensitiveCode(6);
   const now = new Date().toISOString();
 
   const newItem = {
@@ -249,6 +260,7 @@ router.post('/', authenticate, async (req, res) => {
     held_at: type === 'FOUND' ? (held_at || 'With me') : null,
     verify_question: type === 'FOUND' ? resolvedVerifyQuestion : null,
     verify_answer_hash: type === 'FOUND' && verify_answer ? sha256(verify_answer) : null,
+    handover_code: handoverCode,
     is_anonymous: Boolean(is_anonymous),
     is_private: isPrivate,
     id_roll_no: targetRoll,
@@ -298,6 +310,47 @@ router.post('/', authenticate, async (req, res) => {
   // U1: Run explainable match engine!
   const createdMatches = db.runMatchingForNewItem(newItem);
 
+  // In-app notification + Real Email notification to reporter (Lost / Found)
+  db.notifications.push({
+    id: `notif-${Date.now()}-report`,
+    user_id: req.user.id,
+    message: `${type === 'LOST' ? '🔍 Lost' : '📦 Found'} Report Confirmed: "${newItem.title}" at ${locName}. Case-Sensitive Handover Code: ${handoverCode}`,
+    link: `/items/${newItem.id}`,
+    is_read: false,
+    created_at: now
+  });
+
+  if (req.user.email) {
+    await sendEmail({
+      to: req.user.email,
+      subject: `${type === 'LOST' ? 'Lost Item Report Confirmed' : 'Found Item Report Confirmed'}: ${newItem.title}`,
+      body: `Hello ${req.user.name},\n\nYour ${type} report for "${newItem.title}" has been registered on RYMEC ReClaim-iT.\n\nKeep your 6-character case-sensitive handover code safe for Handover Desk QR verification: ${handoverCode}`,
+      itemTitle: newItem.title,
+      metadata: {
+        eventType: type.toLowerCase(),
+        Type: type,
+        Category: newItem.category,
+        Location: locName,
+        'Handover Code (Case-Sensitive)': handoverCode,
+        'Matches Found': createdMatches.length
+      }
+    });
+  }
+
+  // Send private email if ID card belongs to a registered student
+  if (category === 'ID card' && type === 'FOUND' && targetRoll) {
+    const targetStudent = db.profiles.find(p => p.roll_no === targetRoll);
+    if (targetStudent && targetStudent.email) {
+      await sendEmail({
+        to: targetStudent.email,
+        subject: `Private Alert: Your College ID Card (${targetRoll}) Was Found`,
+        body: `Hello ${targetStudent.name},\n\nYour College ID Card (${targetRoll}) was reported found at ${locName}. Please sign in to RYMEC ReClaim-iT to claim it.`,
+        itemTitle: newItem.title,
+        metadata: { eventType: 'id_alert', Location: locName }
+      });
+    }
+  }
+
   res.status(201).json({
     message: 'Report submitted successfully',
     item: db.getItemById(newItem.id, req.user),
@@ -306,20 +359,24 @@ router.post('/', authenticate, async (req, res) => {
   });
 });
 
-// PUT /api/items/:id (Edit Report)
-router.put('/:id', authenticate, (req, res) => {
+// PUT /api/items/:id (Edit Report / Mark Resolved)
+router.put('/:id', authenticate, async (req, res) => {
+  if (typeof db.getAllItemsFromDatabase === 'function') {
+    await db.getAllItemsFromDatabase();
+  }
   const item = db.items.find(i => i.id === req.params.id);
   if (!item) {
     return res.status(404).json({ error: 'Item not found' });
   }
 
-  const isOwner = item.user_id === req.user.id;
+  const isOwner = String(item.user_id) === String(req.user.id);
   const isAdmin = req.user.role === 'ADMIN';
 
   if (!isOwner && !isAdmin) {
     return res.status(403).json({ error: 'You are not authorized to edit this report' });
   }
 
+  const prevStatus = item.status;
   const { title, description, colour, brand, location_id, status } = req.body;
   if (title) item.title = title.trim();
   if (description) item.description = description.trim();
@@ -331,6 +388,44 @@ router.put('/:id', authenticate, (req, res) => {
   }
   item.updated_at = new Date().toISOString();
 
+  if (typeof db.saveItemToDatabase === 'function') {
+    await db.saveItemToDatabase(item);
+  }
+
+  // If marked resolved / RETURNED, record custody event + notify via in-app & Email
+  if (item.status === 'RETURNED' && prevStatus !== 'RETURNED') {
+    db.custodyEvents.push({
+      id: `ce-${Date.now()}-res`,
+      item_id: item.id,
+      claim_id: null,
+      actor_id: req.user.id,
+      action: 'RETURNED',
+      note: `Case marked as resolved (RETURNED) by ${req.user.name}.`,
+      created_at: item.updated_at
+    });
+
+    db.notifications.push({
+      id: `notif-${Date.now()}-resolved`,
+      user_id: item.user_id,
+      message: `✅ Case Resolved: "${item.title}" has been marked as RETURNED.`,
+      link: `/items/${item.id}`,
+      is_read: false,
+      created_at: item.updated_at
+    });
+
+    const owner = db.profiles.find(p => String(p.id) === String(item.user_id));
+    const recipientEmail = (owner && owner.email) || req.user.email;
+    if (recipientEmail) {
+      await sendEmail({
+        to: recipientEmail,
+        subject: `Case Resolved: ${item.title}`,
+        body: `Hello ${(owner && owner.name) || req.user.name},\n\nYour ${item.type} report "${item.title}" has been marked as RESOLVED (RETURNED) on RYMEC ReClaim-iT.`,
+        itemTitle: item.title,
+        metadata: { eventType: 'resolved', Status: 'RETURNED', 'Updated By': req.user.name }
+      });
+    }
+  }
+
   // Re-run matching on edit
   db.runMatchingForNewItem(item);
 
@@ -338,13 +433,16 @@ router.put('/:id', authenticate, (req, res) => {
 });
 
 // DELETE /api/items/:id (Close/Delete Report)
-router.delete('/:id', authenticate, (req, res) => {
+router.delete('/:id', authenticate, async (req, res) => {
+  if (typeof db.getAllItemsFromDatabase === 'function') {
+    await db.getAllItemsFromDatabase();
+  }
   const item = db.items.find(i => i.id === req.params.id);
   if (!item) {
     return res.status(404).json({ error: 'Item not found' });
   }
 
-  const isOwner = item.user_id === req.user.id;
+  const isOwner = String(item.user_id) === String(req.user.id);
   const isAdmin = req.user.role === 'ADMIN';
 
   if (!isOwner && !isAdmin) {
@@ -353,6 +451,10 @@ router.delete('/:id', authenticate, (req, res) => {
 
   item.status = 'REMOVED';
   item.updated_at = new Date().toISOString();
+
+  if (typeof db.saveItemToDatabase === 'function') {
+    await db.saveItemToDatabase(item);
+  }
 
   res.json({ message: 'Item report removed successfully' });
 });

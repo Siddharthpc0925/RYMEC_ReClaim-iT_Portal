@@ -55,6 +55,16 @@ export const MyItems: React.FC<MyItemsProps> = ({ navigate }) => {
     setError('');
     try {
       await api.updateItem(item.id, { status: newStatus });
+      window.dispatchEvent(
+        new CustomEvent('rymec:notification', {
+          detail: {
+            message:
+              newStatus === 'RETURNED'
+                ? `✅ Case Resolved: "${item.title}" has been marked as RETURNED.`
+                : `🔄 Case Reopened: "${item.title}" is now OPEN again.`,
+          },
+        })
+      );
       await refresh();
     } catch (err: any) {
       setError(err.message || 'Could not update status');

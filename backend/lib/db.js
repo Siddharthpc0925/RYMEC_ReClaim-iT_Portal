@@ -15,6 +15,30 @@ function sha256(text) {
   return crypto.createHash('sha256').update(text.trim().toLowerCase()).digest('hex');
 }
 
+function sha256CaseSensitive(text) {
+  return crypto.createHash('sha256').update(String(text || '').trim()).digest('hex');
+}
+
+const HANDOVER_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+
+function generateCaseSensitiveCode(length = 6) {
+  let code = '';
+  const bytes = crypto.randomBytes(length);
+  for (let i = 0; i < length; i++) {
+    code += HANDOVER_ALPHABET[bytes[i] % HANDOVER_ALPHABET.length];
+  }
+  return code;
+}
+
+function deriveDeterministicCode(seedStr) {
+  const hash = crypto.createHash('sha256').update(`${seedStr}:RYMEC-HANDOVER-2026`).digest();
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code += HANDOVER_ALPHABET[hash[i] % HANDOVER_ALPHABET.length];
+  }
+  return code;
+}
+
 function levenshteinDistance(a, b) {
   const s1 = a.trim().toLowerCase();
   const s2 = b.trim().toLowerCase();
@@ -701,6 +725,7 @@ const db = {
           image_path: item.image_path,
           held_at: item.held_at,
           verify_question: item.verify_question, // question is public
+          handover_code: showOwner ? (item.handover_code || deriveDeterministicCode(item.id)) : undefined,
           is_anonymous: item.is_anonymous,
           is_private: item.is_private,
           status: item.status,
@@ -738,6 +763,7 @@ const db = {
       location_parent: loc ? loc.parent_zone : 'Campus',
       // Strictly protect verify_answer_hash from client
       verify_answer_hash: undefined,
+      handover_code: showOwner ? (item.handover_code || deriveDeterministicCode(item.id)) : undefined,
       id_roll_no: currentUser && (currentUser.role === 'ADMIN' || currentUser.roll_no === item.id_roll_no) ? item.id_roll_no : undefined
     };
   },
@@ -866,54 +892,72 @@ const db = {
     return createdMatches;
   },
 
-  // Handover Verification (U3)
-  verifyHandover(enteredCode, verifierUser) {
-    const cleanCode = enteredCode.trim();
-    const hash = sha256(cleanCode);
+  // Handover Verification (U3 - Case-Sensitive 6-Character Code)
+  async verifyHandover(enteredCode, verifierUser) {
+    const cleanCode = String(enteredCode || '').trim();
+    const caseHash = sha256CaseSensitive(cleanCode);
+    const legacyHash = sha256(cleanCode);
     const now = new Date();
 
-    const claim = claims.find(c => c.handover_code_hash === hash && c.status === 'APPROVED');
-    if (!claim) {
-      return { success: false, error: 'Invalid handover code. Please check the 6-digit code or QR provided by claimant.' };
+    if (typeof this.getAllItemsFromDatabase === 'function') {
+      await this.getAllItemsFromDatabase();
     }
 
-    if (claim.handover_expires_at && new Date(claim.handover_expires_at) < now) {
-      return { success: false, error: 'This handover code has expired (valid for 48 hours). Please request a new claim approval.' };
-    }
+    let claim = claims.find(
+      c => (c.handover_code === cleanCode || c.handover_code_hash === caseHash || c.handover_code_hash === legacyHash) && c.status === 'APPROVED'
+    );
 
-    const item = items.find(i => i.id === claim.item_id);
-    if (!item) {
-      return { success: false, error: 'Associated item record not found.' };
+    let item = null;
+    if (claim) {
+      if (claim.handover_expires_at && new Date(claim.handover_expires_at) < now) {
+        return { success: false, error: 'This handover code has expired (valid for 48 hours). Please request a new claim approval.' };
+      }
+      item = items.find(i => i.id === claim.item_id);
+      if (!item) {
+        return { success: false, error: 'Associated item record not found.' };
+      }
+    } else {
+      // Also support direct item handover pass verification (case-sensitive 6-char code)
+      item = items.find(i => {
+        const itemCode = i.handover_code || deriveDeterministicCode(i.id);
+        return itemCode === cleanCode && i.status !== 'REMOVED';
+      });
+      if (!item) {
+        return { success: false, error: 'Invalid case-sensitive handover code. Please check uppercase/lowercase letters and digits on the QR pass.' };
+      }
+      if (item.status === 'RETURNED') {
+        return { success: false, error: 'This item has already been verified and marked as RETURNED.' };
+      }
     }
 
     // Update statuses
     item.status = 'RETURNED';
     item.updated_at = now.toISOString();
+    await this.saveItemToDatabase(item);
 
     // Log custody events
     custodyEvents.push({
       id: `ce-${Date.now()}-hv`,
       item_id: item.id,
-      claim_id: claim.id,
+      claim_id: claim ? claim.id : null,
       actor_id: verifierUser ? verifierUser.id : null,
       action: 'HANDOVER_VERIFIED',
-      note: `6-digit handover code verified in person by ${verifierUser ? verifierUser.name : 'Desk Officer'}.`,
+      note: `6-character case-sensitive handover code verified in person by ${verifierUser ? verifierUser.name : 'Desk Officer'}.`,
       created_at: now.toISOString()
     });
 
     custodyEvents.push({
       id: `ce-${Date.now()}-ret`,
       item_id: item.id,
-      claim_id: claim.id,
-      actor_id: claim.claimant_id,
+      claim_id: claim ? claim.id : null,
+      actor_id: claim ? claim.claimant_id : (verifierUser ? verifierUser.id : null),
       action: 'RETURNED',
-      note: 'Item successfully returned to rightful owner. Case closed.',
+      note: 'Item successfully returned & case resolved.',
       created_at: now.toISOString()
     });
 
     // U12: Award points and badges
-    // Finder gets +20 points
-    const finder = profiles.find(p => p.id === item.user_id);
+    const finder = profiles.find(p => String(p.id) === String(item.user_id));
     if (finder) {
       finder.points = (finder.points || 0) + 20;
       pointsLedger.push({
@@ -924,7 +968,6 @@ const db = {
         created_at: now.toISOString()
       });
 
-      // Check badges for finder
       const totalReturns = pointsLedger.filter(p => p.user_id === finder.id && p.reason.startsWith('Returned item')).length;
       if (totalReturns >= 1 && !badges.some(b => b.user_id === finder.id && b.badge === 'FIRST_RETURN')) {
         badges.push({ user_id: finder.id, badge: 'FIRST_RETURN', awarded_at: now.toISOString() });
@@ -935,35 +978,51 @@ const db = {
       if (totalReturns >= 10 && !badges.some(b => b.user_id === finder.id && b.badge === 'CAMPUS_HERO')) {
         badges.push({ user_id: finder.id, badge: 'CAMPUS_HERO', awarded_at: now.toISOString() });
       }
+
+      await sendEmail({
+        to: finder.email,
+        subject: `Case Resolved & Handover Verified: ${item.title}`,
+        body: `Your reported item "${item.title}" has been verified via handover code (${cleanCode}) and marked as RETURNED (Resolved). You earned +20 Good Samaritan Trust Points!`,
+        itemTitle: item.title,
+        metadata: { eventType: 'resolved', status: 'RETURNED', code: cleanCode }
+      });
     }
 
-    // Claimant gets +2 points
-    const claimant = profiles.find(p => p.id === claim.claimant_id);
-    if (claimant) {
-      claimant.points = (claimant.points || 0) + 2;
-      pointsLedger.push({
-        id: `pl-${Date.now()}-c`,
-        user_id: claimant.id,
-        reason: `Completed handover for: ${item.title} (+2 pts)`,
-        points: 2,
+    if (claim) {
+      const claimant = profiles.find(p => String(p.id) === String(claim.claimant_id));
+      if (claimant) {
+        claimant.points = (claimant.points || 0) + 2;
+        pointsLedger.push({
+          id: `pl-${Date.now()}-c`,
+          user_id: claimant.id,
+          reason: `Completed handover for: ${item.title} (+2 pts)`,
+          points: 2,
+          created_at: now.toISOString()
+        });
+        await sendEmail({
+          to: claimant.email,
+          subject: `Handover Completed: ${item.title}`,
+          body: `Your claim handover for "${item.title}" is complete and the case is now marked as RETURNED.`,
+          itemTitle: item.title,
+          metadata: { eventType: 'resolved', status: 'RETURNED', code: cleanCode }
+        });
+      }
+
+      notifications.push({
+        id: `notif-${Date.now()}-ret2`,
+        user_id: claim.claimant_id,
+        message: `🎉 You received "${item.title}". Case marked RESOLVED!`,
+        link: `/items/${item.id}`,
+        is_read: false,
         created_at: now.toISOString()
       });
     }
 
-    // Notify parties
+    // Notify item owner
     notifications.push({
       id: `notif-${Date.now()}-ret1`,
       user_id: item.user_id,
-      message: `🎉 Handover complete! "${item.title}" marked as RETURNED. You earned +20 points!`,
-      link: `/items/${item.id}`,
-      is_read: false,
-      created_at: now.toISOString()
-    });
-
-    notifications.push({
-      id: `notif-${Date.now()}-ret2`,
-      user_id: claim.claimant_id,
-      message: `🎉 You received "${item.title}". Thank you for using RYMEC ReClaim-iT!`,
+      message: `🎉 Handover complete! "${item.title}" marked as RETURNED (Resolved). You earned +20 points!`,
       link: `/items/${item.id}`,
       is_read: false,
       created_at: now.toISOString()
@@ -972,8 +1031,8 @@ const db = {
     return {
       success: true,
       item,
-      claim,
-      pointsAwarded: { finder: 20, claimant: 2 }
+      claim: claim || null,
+      pointsAwarded: { finder: 20, claimant: claim ? 2 : 0 }
     };
   },
 
@@ -1121,14 +1180,15 @@ const db = {
             id, type, title, category, description, location_id, location_other,
             date_lost_found, primary_color, brand, status, is_high_value,
             is_sensitive, id_roll_no, verify_question, verify_answer_hash,
-            images, user_id, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW(), NOW())
+            images, user_id, handover_code, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, NOW(), NOW())
           ON CONFLICT (id) DO UPDATE SET
             title = EXCLUDED.title,
             category = EXCLUDED.category,
             description = EXCLUDED.description,
             primary_color = EXCLUDED.primary_color,
             status = EXCLUDED.status,
+            handover_code = COALESCE(EXCLUDED.handover_code, public.items.handover_code),
             updated_at = NOW()`,
           [
             item.id,
@@ -1149,6 +1209,7 @@ const db = {
             item.verify_answer_hash || null,
             JSON.stringify(item.image_path ? [item.image_path] : []),
             String(item.user_id),
+            item.handover_code || deriveDeterministicCode(item.id),
           ]
         );
       }
@@ -1192,6 +1253,7 @@ const db = {
               verify_question: row.verify_question || null,
               secret_question: row.verify_question || null,
               verify_answer_hash: row.verify_answer_hash || null,
+              handover_code: row.handover_code || deriveDeterministicCode(row.id),
               is_anonymous: false,
               is_private: Boolean(row.is_sensitive),
               id_roll_no: row.id_roll_no || null,
@@ -1286,5 +1348,9 @@ function mapNeonRowToProfile(row) {
 module.exports = {
   db,
   sha256,
-  levenshteinDistance
+  sha256CaseSensitive,
+  generateCaseSensitiveCode,
+  deriveDeterministicCode,
+  levenshteinDistance,
+  sendEmail
 };
