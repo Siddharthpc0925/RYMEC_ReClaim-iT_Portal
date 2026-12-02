@@ -6,14 +6,13 @@
 ---
 
 ## 🌐 Live Production Website
-[![Netlify Status](https://api.netlify.com/api/v1/badges/b5fe07e4-7668-4642-a29b-6d81e6df98f1/deploy-status)](https://app.netlify.com/sites/rymec-reclaim-it/deploys)
-[![Live Website](https://img.shields.io/badge/Live%20Website-rymec--reclaim--it.netlify.app-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://rymec-reclaim-it.netlify.app)
+[![Live Website](https://img.shields.io/badge/Live%20Website-rymec--reclaim--it.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://rymec-reclaim-it.vercel.app)
 [![GitHub Repository](https://img.shields.io/badge/GitHub-RYMEC__ReClaim--iT__Portal-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/nagavakkalagadda/RYMEC_ReClaim-iT_Portal)
 
-### 🔗 **Live Website URL**: [https://rymec-reclaim-it.netlify.app](https://rymec-reclaim-it.netlify.app)
+### 🔗 **Live Website URL**: [https://rymec-reclaim-it.vercel.app](https://rymec-reclaim-it.vercel.app)
 
-The official live cloud deployment of **RYMEC ReClaim-iT** is hosted 24/7 on Netlify:
-👉 **[Access RYMEC ReClaim-iT Live Portal](https://rymec-reclaim-it.netlify.app)**
+The official live cloud deployment of **RYMEC ReClaim-iT** is hosted 24/7 on **Vercel**:
+👉 **[Access RYMEC ReClaim-iT Live Portal](https://rymec-reclaim-it.vercel.app)**
 
 ---
 
@@ -23,10 +22,10 @@ On most college campuses, lost phones, student ID cards, wallets, and calculator
 **RYMEC ReClaim-iT** solves this by providing a unified, secure campus recovery portal that:
 1. Lets students report Lost/Found items through a structured form with automated colour detection and campus map picking.
 2. Automatically pairs Lost and Found reports using an **Explainable Smart Match Engine** that details why items match.
-3. Protects ownership through a **Hidden-Detail Challenge Question** and a cryptographic **6-Digit Handover Code**.
+3. Protects ownership through a **Hidden-Detail Challenge Question**, **QR Code Passes**, and a cryptographic **6-Character Case-Sensitive Handover Code**.
 4. Safeguards student privacy with **Masked In-App Chat** and **Instant Private ID-Card Notifications**.
 5. Gives college administration deep **Prevention Insights & Hotspot Heatmaps** to prevent campus losses.
-6. Delivers real-time institutional OTP verification via the official **RYMEC-iSMART** Gateway (`rymec.ismart12@gmail.com`).
+6. Delivers real-time **Gmail SMTP Email Alerts** (`rymec.ismart12@gmail.com`) and **In-App Business Chat Bot Notifications** for every Lost, Found, Claim, and Resolved report.
 
 ---
 
@@ -40,19 +39,20 @@ flowchart TD
         LG["Liquid Glass iOS Theme Engine"]
         MAP["Interactive Campus SVG Map"]
         AUDIO["Voice Report & Canvas Color Extractor"]
+        BOT["In-App Business Chat & Notification Bot"]
     end
 
     subgraph SecurityGateway["🛡️ Network & Ingestion Boundary"]
-        NETLIFY["Netlify Cloud CDN & Serverless Edge Functions"]
+        VERCEL["Vercel Edge CDN & Serverless Functions (api/index.js)"]
         JWT_AUTH["JWT Authentication & Institutional Role Guard"]
         RATE["Rate Limiter & Duplicate Guard (U15 Similarity)"]
     end
 
     subgraph BackendAPI["⚡ Backend Core API Tier (Node.js / Express Engine)"]
-        API["REST Controllers (/api/items, /api/claims, /api/auth)"]
+        API["REST Controllers (/api/items, /api/claims, /api/auth, /api/handover)"]
         MATCH["Explainable Match Engine (U1 Scoring & Reasons)"]
         CHALLENGE["Hidden-Detail Challenge & Levenshtein Evaluator"]
-        OTP_GEN["Cryptographic 6-Digit Handover Code Generator"]
+        OTP_GEN["6-Char Case-Sensitive Handover Code & QR Generator"]
     end
 
     subgraph ExternalServices["☁️ External Cloud Services & Gateways"]
@@ -60,11 +60,11 @@ flowchart TD
         SMTP["RYMEC-iSMART Gmail Gateway\n(rymec.ismart12@gmail.com)"]
     end
 
-    ClientLayer -->|HTTPS / REST Requests| NETLIFY
-    NETLIFY --> SecurityGateway
+    ClientLayer -->|HTTPS / REST Requests| VERCEL
+    VERCEL --> SecurityGateway
     SecurityGateway --> BackendAPI
     BackendAPI <-->|Pooled SQL Queries| NEON
-    BackendAPI -->|Real-Time OTP & Alerts| SMTP
+    BackendAPI -->|Real-Time OTP, Lost/Found/Resolved Emails| SMTP
 ```
 
 ---
@@ -74,12 +74,12 @@ flowchart TD
 flowchart LR
     A["👤 Student / Finder<br>Reports Item (Lost / Found)"] --> B["🔍 Duplicate & Fraud Guard<br>(U15 Similarity Check)"]
     B --> C["⚡ Explainable Match Engine<br>(Score >= 50% Threshold)"]
-    C -->|Auto-Pairing| D["🔔 Real-Time Match Alerts<br>(Email & In-App Notification)"]
+    C -->|Auto-Pairing| D["🔔 Real-Time Alerts<br>(Gmail SMTP & Business Chat Bot)"]
     D --> E["🔐 Ownership Verification<br>(Hidden Challenge Question)"]
-    E -->|Answer Verified| F["🔑 6-Digit Handover Code<br>(SHA-256 Hashed & Timestamped)"]
-    F --> G["🏢 Physical Exchange<br>(Security Kiosk / Safe Drop Desk)"]
-    G --> H["✅ Handover Confirmed<br>(Status: RETURNED)"]
-    H --> I["🏆 Citation & Trust Points<br>(+20 Points & Badge Awarded)"]
+    E -->|Answer Verified| F["🔑 QR Pass + 6-Char Case-Sensitive Code<br>(SHA-256 Hashed & Persisted)"]
+    F --> G["🏢 Physical Exchange<br>(Handover Desk / Security Kiosk)"]
+    G --> H["✅ Handover / Mark Resolved<br>(Status: RETURNED in Neon DB)"]
+    H --> I["🏆 Citation & Trust Points<br>(+20 Points & Email Confirmation)"]
 ```
 
 ---
@@ -141,6 +141,7 @@ erDiagram
         date date_lost_found
         string verify_question
         string verify_answer_hash
+        string handover_code "6-Char Case-Sensitive"
         boolean is_private
         string status "OPEN / CLAIMED / RETURNED"
     }
@@ -225,14 +226,14 @@ npm run test
 - **C4: Item Detail & Timeline**: `frontend/src/pages/ItemDetail.tsx`, `backend/lib/db.js`
 - **C5: Status Lifecycle**: `backend/routes/items.js`, `backend/routes/handover.js`
 - **C6: My Dashboard (7 Tabs including Account Settings)**: `frontend/src/pages/Dashboard.tsx`
-- **C7: Realtime Notifications & Email Logger**: `backend/lib/mailer.js`, `backend/routes/notifications.js`, `frontend/src/components/layout/Navbar.tsx`
+- **C7: Real-Time Email Notifications & Business Chat Bot**: `backend/lib/mailer.js`, `backend/services/emailService.js`, `backend/routes/notifications.js`, `frontend/src/components/chatbot/ReClaimChatbot.tsx`, `frontend/src/components/layout/Navbar.tsx`
 - **C8: Admin Dashboard**: `frontend/src/pages/AdminDashboard.tsx`, `backend/routes/admin.js`
 - **C9: Glass Skeletons, Toasts & 404**: `frontend/src/context/ToastContext.tsx`, `frontend/src/pages/NotFound.tsx`, `frontend/src/index.css`
 
 ### The 18 Unique Features (U1 – U18)
 - **U1: Explainable Smart Match Engine**: `backend/lib/matching.js`, `backend/tests/matching.test.js`, `frontend/src/components/items/MatchRing.tsx`
 - **U2: ID-Card Instant Notify**: `backend/routes/items.js`, `frontend/src/pages/Report.tsx`
-- **U3: Handover Code & Custody Log**: `backend/lib/db.js`, `backend/routes/handover.js`, `frontend/src/pages/Handover.tsx`
+- **U3: Handover QR Pass, 6-Char Case-Sensitive Code & Custody Log**: `backend/lib/db.js`, `backend/routes/handover.js`, `frontend/src/pages/Handover.tsx`
 - **U4: Hidden-Detail Challenge Question**: `backend/lib/db.js` (`levenshteinDistance`), `frontend/src/pages/ItemDetail.tsx`, `frontend/src/pages/Dashboard.tsx`
 - **U5: Masked In-App Chat**: `backend/routes/chat.js`, `frontend/src/components/chat/MaskedChat.tsx`
 - **U6: Smart Watchlist (Saved Alerts)**: `backend/routes/watchlist.js`, `frontend/src/pages/Dashboard.tsx`
