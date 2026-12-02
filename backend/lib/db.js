@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { scoreMatch } = require('./matching');
 const { sendEmail } = require('./mailer');
+const { sendWhatsAppNotification } = require('../services/whatsappService');
 
 function hashPassword(password) {
   return bcrypt.hashSync(password, 10);
@@ -986,6 +987,13 @@ const db = {
         itemTitle: item.title,
         metadata: { eventType: 'resolved', status: 'RETURNED', code: cleanCode }
       });
+
+      if (finder.phone) {
+        await sendWhatsAppNotification({
+          toPhone: finder.phone,
+          message: `✅ *RYMEC ReClaim-iT Case Resolved:* "${item.title}" was verified with code \`${cleanCode}\` and marked *RETURNED*. You earned +20 Trust Points!`
+        });
+      }
     }
 
     if (claim) {
@@ -1094,13 +1102,17 @@ const db = {
 
         const res = await p.query(
           `INSERT INTO public.users (
-            full_name, email, password_hash, role, usn_roll, department, branch, section, academic_year, hostel_block, is_verified, verification_code, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+            full_name, email, password_hash, role, usn_roll, department, branch, section, academic_year, hostel_block, phone, is_verified, verification_code, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
           ON CONFLICT (email) DO UPDATE SET
             full_name = EXCLUDED.full_name,
             password_hash = EXCLUDED.password_hash,
             usn_roll = EXCLUDED.usn_roll,
             branch = EXCLUDED.branch,
+            section = EXCLUDED.section,
+            academic_year = EXCLUDED.academic_year,
+            hostel_block = EXCLUDED.hostel_block,
+            phone = COALESCE(EXCLUDED.phone, public.users.phone),
             is_verified = EXCLUDED.is_verified,
             verification_code = EXCLUDED.verification_code,
             updated_at = NOW()
@@ -1116,6 +1128,7 @@ const db = {
             user.section || 'A',
             user.academic_year || '3rd Year',
             user.accommodation || user.hostel_block || 'Day Scholar',
+            user.phone || null,
             Boolean(user.is_verified),
             user.verification_code || null
           ]
@@ -1158,7 +1171,7 @@ const db = {
       const p = getPool();
       if (p) {
         const res = await p.query(
-          'SELECT id, full_name, email, role, usn_roll, department, branch, section, academic_year, hostel_block, is_verified, created_at FROM public.users ORDER BY id ASC'
+          'SELECT id, full_name, email, role, usn_roll, department, branch, section, academic_year, hostel_block, phone, is_verified, created_at FROM public.users ORDER BY id ASC'
         );
         if (res.rows.length > 0) {
           return res.rows.map(mapNeonRowToProfile);

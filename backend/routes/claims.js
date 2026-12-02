@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
 const { db, sha256, sha256CaseSensitive, generateCaseSensitiveCode, levenshteinDistance, sendEmail } = require('../lib/db');
+const { sendWhatsAppNotification } = require('../services/whatsappService');
 const { authenticate } = require('../middleware/auth');
 const { checkClaimRateLimit, FRAUD_FLAG_THRESHOLD } = require('../lib/duplicateGuard');
 
@@ -194,6 +195,13 @@ router.post('/:id/decide', authenticate, async (req, res) => {
         body: `Hello ${claimantUser.name},\n\nYour ownership claim for "${item.title}" has been APPROVED!\n\nCase-Sensitive 6-Character Handover Code: ${code}\nPresent this code or its QR code at the Handover Desk (/handover) to complete verification.`,
         itemTitle: item.title,
         metadata: { eventType: 'claim_approved', 'Handover Code (Case-Sensitive)': code }
+      });
+    }
+
+    if (claimantUser && claimantUser.phone) {
+      await sendWhatsAppNotification({
+        toPhone: claimantUser.phone,
+        message: `🎉 *RYMEC ReClaim-iT Claim Approved!*\n\n*Item:* ${item.title}\n*6-Char Case-Sensitive Code:* \`${code}\`\n\nShow this code or QR at https://rymec-reclaim-it.vercel.app/handover`
       });
     }
 

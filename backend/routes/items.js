@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { db, sha256, generateCaseSensitiveCode, sendEmail } = require('../lib/db');
+const { sendWhatsAppNotification } = require('../services/whatsappService');
 const { authenticate, optionalAuthenticate } = require('../middleware/auth');
 const { checkReportRateLimit, checkDuplicateReport } = require('../lib/duplicateGuard');
 
@@ -337,6 +338,13 @@ router.post('/', authenticate, async (req, res) => {
     });
   }
 
+  if (req.user.phone) {
+    await sendWhatsAppNotification({
+      toPhone: req.user.phone,
+      message: `${type === 'LOST' ? '🔍' : '📦'} *RYMEC ReClaim-iT ${type} Report Confirmed*\n\n*Item:* ${newItem.title}\n*Location:* ${locName}\n*Handover Code (Case-Sensitive):* \`${handoverCode}\`\n\nView QR Pass: https://rymec-reclaim-it.vercel.app/handover`
+    });
+  }
+
   // Send private email if ID card belongs to a registered student
   if (category === 'ID card' && type === 'FOUND' && targetRoll) {
     const targetStudent = db.profiles.find(p => p.roll_no === targetRoll);
@@ -422,6 +430,14 @@ router.put('/:id', authenticate, async (req, res) => {
         body: `Hello ${(owner && owner.name) || req.user.name},\n\nYour ${item.type} report "${item.title}" has been marked as RESOLVED (RETURNED) on RYMEC ReClaim-iT.`,
         itemTitle: item.title,
         metadata: { eventType: 'resolved', Status: 'RETURNED', 'Updated By': req.user.name }
+      });
+    }
+
+    const recipientPhone = (owner && owner.phone) || req.user.phone;
+    if (recipientPhone) {
+      await sendWhatsAppNotification({
+        toPhone: recipientPhone,
+        message: `✅ *RYMEC ReClaim-iT Case Resolved*\n\nYour ${item.type} report *"${item.title}"* has been marked *RETURNED (Resolved)* by ${req.user.name}.`
       });
     }
   }

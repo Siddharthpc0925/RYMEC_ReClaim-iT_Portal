@@ -422,10 +422,10 @@ router.put('/change-password', authenticate, (req, res) => {
 // ──────────────────────────────────────────────────────────────
 // PUT /api/auth/profile (Update Profile in Account Settings)
 // ──────────────────────────────────────────────────────────────
-router.put('/profile', authenticate, (req, res) => {
+router.put('/profile', authenticate, async (req, res) => {
   try {
     const { name, phone, branch, section, academic_year, accommodation } = req.body;
-    const user = db.profiles.find(p => p.id === req.user.id);
+    const user = db.profiles.find(p => String(p.id) === String(req.user.id)) || req.user;
     if (!user) {
       return res.status(404).json({ error: 'User profile not found.' });
     }
@@ -442,6 +442,8 @@ router.put('/profile', authenticate, (req, res) => {
       user.accommodation = accommodation;
       user.hostel_block = accommodation;
     }
+
+    await db.saveUserToDatabase(user);
 
     const safeProfile = { ...user };
     delete safeProfile.password_hash;
