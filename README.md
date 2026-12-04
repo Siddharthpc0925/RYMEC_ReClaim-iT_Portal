@@ -69,22 +69,73 @@ flowchart TD
 
 ---
 
-### 2. End-to-End Item Lifecycle & Secure Handover Block Diagram
+### 2. Step-by-Step User Authentication & OTP Verification Block Diagram
 ```mermaid
 flowchart LR
-    A["👤 Student / Finder<br>Reports Item (Lost / Found)"] --> B["🔍 Duplicate & Fraud Guard<br>(U15 Similarity Check)"]
-    B --> C["⚡ Explainable Match Engine<br>(Score >= 50% Threshold)"]
-    C -->|Auto-Pairing| D["🔔 Real-Time Alerts<br>(Gmail SMTP & Business Chat Bot)"]
-    D --> E["🔐 Ownership Verification<br>(Hidden Challenge Question)"]
-    E -->|Answer Verified| F["🔑 QR Pass + 6-Char Case-Sensitive Code<br>(SHA-256 Hashed & Persisted)"]
-    F --> G["🏢 Physical Exchange<br>(Handover Desk / Security Kiosk)"]
-    G --> H["✅ Handover / Mark Resolved<br>(Status: RETURNED in Neon DB)"]
-    H --> I["🏆 Citation & Trust Points<br>(+20 Points & Email Confirmation)"]
+    U1["👤 Student / Faculty<br>Opens /login or /register"] --> U2["📧 Enter Institutional / Personal Email<br>& USN / Roll Number"]
+    U2 --> U3{"Account Exists<br>in Neon PostgreSQL?"}
+    U3 -->|New User| U4["📝 Create Account & Hash Password<br>(bcrypt + Save to public.users)"]
+    U4 --> U5["📨 Dispatch 6-Digit OTP<br>(Gmail SMTP: rymec.ismart12@gmail.com)"]
+    U5 --> U6["🔢 Verify OTP on Orbit Screen<br>(/api/auth/verify-otp)"]
+    U3 -->|Existing User| U7["🔐 Verify Password or Login OTP<br>(/api/auth/login)"]
+    U6 --> U8["🎫 Issue Signed JWT Token<br>(Bound by User ID & Email)"]
+    U7 --> U8
+    U8 --> U9["✅ Authenticated Session<br>(Async Neon DB Middleware Check)"]
 ```
 
 ---
 
-### 3. Institutional ID-Card Instant Notification & Privacy Block Diagram
+### 3. Step-by-Step Lost & Found Reporting, Duplicate Guard & Smart Match Engine Block Diagram
+```mermaid
+flowchart TD
+    R1["📝 User Opens /report, /report-lost, or /report-found"] --> R2["🎨 Auto-Extract Dominant Color (Canvas)<br>🎙️ Voice Report Parser + 🗺️ Campus Zone Picker"]
+    R2 --> R3["🛡️ Rate Limiter & Duplicate Guard<br>(U15 Similarity Check against Active Items)"]
+    R3 -->|Duplicate Detected| R3A["⚠️ Return 409 Warning<br>with Similar Active Report"]
+    R3 -->|Unique Report| R4["🔑 Generate Unique 6-Char Case-Sensitive<br>Handover Code (e.g., Ab3Kp9)"]
+    R4 --> R5[("💾 Persist Item + handover_code<br>to Neon PostgreSQL public.items")]
+    R5 --> R6["⚡ Run Explainable Match Engine (U1)<br>(Category + Color Synonyms + Location + Time)"]
+    R6 -->|Score >= 50%| R7["🔗 Pair Opposite Lost/Found Reports<br>& Mark Status = MATCHED"]
+    R5 --> R8["📧 Send Confirmation Email<br>(with 6-Char Case-Sensitive Code)"]
+    R5 --> R9["🤖 Push Live Alert to In-App<br>Business Chat Bot (ReClaimChatbot)"]
+    R7 --> R8
+    R7 --> R9
+```
+
+---
+
+### 4. Step-by-Step Claim Verification, Handover Desk QR & Mark Resolved Block Diagram
+```mermaid
+flowchart LR
+    A["🔍 Claimant Views Item<br>(/items/:id)"] --> B["🔐 Answers Hidden-Detail<br>Challenge Question (U4)"]
+    B --> C["📋 Claim Submitted<br>(Email Sent to Finder)"]
+    C --> D{"Finder / Admin Decision<br>(/my-items or /dashboard)"}
+    D -->|Rejected| D1["❌ Claim Closed & Fraud Guard<br>Penalty Applied if Flagged"]
+    D -->|Approved| E["🔑 Generate 6-Char Case-Sensitive Code<br>& QR Pass (Valid 48 hrs)"]
+    E --> F["📧 Email + Bot Alert Dispatched<br>to Claimant with Code"]
+    F --> G["📱 Handover Desk (/handover)<br>Displays QR Code + 6-Char Code"]
+    G --> H["🏢 Physical Meetup at Campus Desk<br>(Scan QR or Enter Case-Sensitive Code)"]
+    H --> I["✅ Verify via SHA-256 Case-Sensitive Hash<br>OR Click 'Mark Resolved' in My Items"]
+    I --> J[("💾 Update Status = RETURNED<br>in Neon PostgreSQL")]
+    J --> K["🏆 +20 Trust Points & Badge<br>+ Email & Bot Confirmation"]
+```
+
+---
+
+### 5. In-App Business Chat & Notification Bot Block Diagram
+```mermaid
+flowchart TD
+    B1["⚡ Trigger Event:<br>Lost Report / Found Report / Claim / Resolved"] --> B2["🔔 Backend Writes Notification<br>to Notification Store & Dispatches Email"]
+    B1 --> B3["📡 Frontend Dispatches<br>rymec:notification Custom Event"]
+    B3 --> B4["🤖 ReClaimChatbot Floating Widget<br>Increments Live Unread Badge"]
+    B4 --> B5["👤 Registered Student Opens Bot"]
+    B5 --> B6["🔄 Syncs /api/notifications &<br>/api/items?my_items=true"]
+    B6 --> B7["💬 Quick Actions:<br>'My Reports' | 'Live Alerts' | 'Handover QR'"]
+    B7 --> B8["📋 Displays Live Item Status,<br>6-Char Case-Sensitive Codes & Direct Links"]
+```
+
+---
+
+### 6. Institutional ID-Card Instant Notification & Privacy Block Diagram
 ```mermaid
 flowchart TD
     subgraph FoundFlow["Found ID-Card Ingestion"]
@@ -107,7 +158,7 @@ flowchart TD
 
 ---
 
-### 4. Database Entity-Relationship Block Diagram
+### 7. Database Entity-Relationship Block Diagram
 ```mermaid
 erDiagram
     USERS ||--o{ ITEMS : "reports"
@@ -164,6 +215,18 @@ erDiagram
         string status "OPEN / RESOLVED"
         timestamp created_at
     }
+```
+
+---
+
+### 8. Vercel Serverless Deployment & Production Request Flow Block Diagram
+```mermaid
+flowchart LR
+    User["🌐 Student Browser<br>(https://rymec-reclaim-it.vercel.app)"] -->|Static Assets & SPA Routes| CDN["⚡ Vercel Edge CDN<br>(frontend/dist)"]
+    User -->|/api/* Requests| Rewrites["🔀 vercel.json Rewrites<br>(/api/* -> /api/index)"]
+    Rewrites --> Fn["⚙️ Vercel Serverless Function<br>(api/index.js -> backend/server.js)"]
+    Fn <-->|SSL Pooled Connection| Neon[("🗄️ Neon PostgreSQL<br>(DATABASE_URL)")]
+    Fn -->|Nodemailer TLS| Gmail["📧 Gmail SMTP Gateway<br>(rymec.ismart12@gmail.com)"]
 ```
 
 ---
@@ -254,10 +317,10 @@ npm run test
 
 ## 🏛️ Comprehensive Documentation
 Detailed project documentation is available in the `/docs` directory:
-- [Database ER Diagram (`/docs/ER_DIAGRAM.md`)](file:///C:/Users/V.NAGA%20PHANENDRA/.gemini/antigravity/scratch/rymec-reclaim-it/docs/ER_DIAGRAM.md)
-- [Use Cases & Walkthroughs (`/docs/USE_CASES.md`)](file:///C:/Users/V.NAGA%20PHANENDRA/.gemini/antigravity/scratch/rymec-reclaim-it/docs/USE_CASES.md)
-- [Data Flow Diagrams (`/docs/DATA_FLOW.md`)](file:///C:/Users/V.NAGA%20PHANENDRA/.gemini/antigravity/scratch/rymec-reclaim-it/docs/DATA_FLOW.md)
-- [Test Cases Matrix (`/docs/TEST_CASES.md`)](file:///C:/Users/V.NAGA%20PHANENDRA/.gemini/antigravity/scratch/rymec-reclaim-it/docs/TEST_CASES.md)
+- [Database ER Diagram (`docs/ER_DIAGRAM.md`)](./docs/ER_DIAGRAM.md)
+- [Use Cases & Walkthroughs (`docs/USE_CASES.md`)](./docs/USE_CASES.md)
+- [Data Flow Diagrams (`docs/DATA_FLOW.md`)](./docs/DATA_FLOW.md)
+- [Test Cases Matrix (`docs/TEST_CASES.md`)](./docs/TEST_CASES.md)
 
 ---
 
