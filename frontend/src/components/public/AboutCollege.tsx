@@ -86,7 +86,7 @@ export const AboutCollege: React.FC = () => {
             The institution boasts a sprawling lush green campus in Cantonment, Ballari, featuring the state-of-the-art Dr. A.P.J. Abdul Kalam Administrative Block, Aryabhata Academic Block, New Age Innovation Network (NAIN) center for startups, high-performance computing centers, central library, and hygienic residential hostels.
           </p>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
             <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-center">
               <span className="font-mono text-xl font-bold text-emerald-400">1980</span>
               <span className="text-[10px] text-slate-400 block">Established</span>
@@ -98,6 +98,35 @@ export const AboutCollege: React.FC = () => {
             <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-center">
               <span className="font-mono text-xl font-bold text-amber-300">NBA</span>
               <span className="text-[10px] text-slate-400 block">Accredited Depts</span>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-center">
+              <span className="font-mono text-xl font-bold text-sky-400">Vercel</span>
+              <span className="text-[10px] text-slate-400 block">Cloud Live</span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/5 p-4 space-y-2 text-xs text-slate-300">
+            <div className="font-bold text-white">About RYMEC ReClaim-iT Portal (2026 Production Release)</div>
+            <p className="leading-relaxed text-slate-300">
+              Built with React 18, TypeScript, Liquid Glass iOS UI, Node.js/Express Serverless Functions on Vercel, and Neon Serverless PostgreSQL. Features an Explainable Smart Match Engine, QR Code &amp; 6-Character Case-Sensitive Handover Verification, Private ID-Card Concealment, Real-Time Gmail SMTP Email Alerts, and an In-App Business Chat Bot.
+            </p>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <a
+                href="https://rymec-reclaim-it.vercel.app"
+                target="_blank"
+                rel="noreferrer"
+                className="text-emerald-400 hover:underline font-semibold"
+              >
+                Live Portal: rymec-reclaim-it.vercel.app →
+              </a>
+              <a
+                href="https://github.com/Siddharthpc0925/RYMEC_ReClaim-iT_Portal"
+                target="_blank"
+                rel="noreferrer"
+                className="text-sky-400 hover:underline font-semibold"
+              >
+                GitHub Repository →
+              </a>
             </div>
           </div>
         </section>

@@ -351,7 +351,7 @@ export const MyItems: React.FC<MyItemsProps> = ({ navigate }) => {
       <div className="notice-card" style={{ marginTop: '24px' }}>
         <QrCode size={16} />
         <span>
-          When a claim is approved, the owner receives a 6-digit handover code. Verify this code in person at the campus security kiosk or via the Handover Desk.
+          When a claim is approved or an item is reported, a unique 6-character case-sensitive handover code &amp; QR pass is generated. Verify it at the Handover Desk (/handover) or click Mark resolved.
         </span>
       </div>
     </div>

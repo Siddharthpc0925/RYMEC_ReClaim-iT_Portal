@@ -639,3 +639,384 @@ Configured securely in **Vercel Production Environment Variables** (never commit
 4. Vercel Serverless Functions & Rewrites — [https://vercel.com/docs](https://vercel.com/docs)
 5. Nodemailer SMTP Transport — [https://nodemailer.com](https://nodemailer.com)
 6. `qrcode.react` SVG QR Generator — [https://github.com/zpao/qrcode.react](https://github.com/zpao/qrcode.react)
+
+---
+
+## APPENDIX A: CORE ALGORITHMS & PSEUDOCODE
+
+### A.1 Explainable Smart Match Engine (`backend/lib/matching.js`)
+The Explainable Smart Match Engine evaluates every newly submitted report against all active (`OPEN` or `MATCHED`) reports of the opposite type (`LOST` vs `FOUND`). Unlike opaque black-box classifiers, every point awarded is accompanied by a human-readable explanation string stored in `match.reasons`.
+
+```text
+ALGORITHM: ScoreMatch(lostItem, foundItem)
+INPUT:  lostItem (Object), foundItem (Object)
+OUTPUT: { score: Integer [0..100], reasons: List<String> }
+
+BEGIN
+  score <- 0
+  reasons <- []
+
+  // 1. Category Alignment (Max 35 pts)
+  IF Normalize(lostItem.category) == Normalize(foundItem.category) THEN
+    score <- score + 35
+    reasons.APPEND("Exact category match: " + lostItem.category + " (+35)")
+  END IF
+
+  // 2. Color & Synonym Alignment (Max 20 pts)
+  c1 <- Normalize(lostItem.colour)
+  c2 <- Normalize(foundItem.colour)
+  IF c1 != "" AND c2 != "" THEN
+    IF c1 == c2 THEN
+      score <- score + 20
+      reasons.APPEND("Exact color match: " + c1 + " (+20)")
+    ELSE IF AreColorSynonyms(c1, c2) THEN
+      score <- score + 15
+      reasons.APPEND("Similar color family (" + c1 + " ~ " + c2 + ") (+15)")
+    END IF
+  END IF
+
+  // 3. Campus Location Proximity (Max 20 pts)
+  IF lostItem.location_id != NULL AND lostItem.location_id == foundItem.location_id THEN
+    score <- score + 20
+    reasons.APPEND("Same campus spot (+20)")
+  ELSE IF lostItem.location_parent != NULL AND lostItem.location_parent == foundItem.location_parent THEN
+    score <- score + 10
+    reasons.APPEND("Same campus parent zone: " + lostItem.location_parent + " (+10)")
+  END IF
+
+  // 4. Tokenized Text & Brand Similarity (Max 15 pts)
+  tokens1 <- Tokenize(lostItem.title + " " + lostItem.description + " " + lostItem.brand)
+  tokens2 <- Tokenize(foundItem.title + " " + foundItem.description + " " + foundItem.brand)
+  overlap <- Intersection(tokens1, tokens2)
+  IF SIZE(overlap) > 0 THEN
+    textPts <- MIN(15, SIZE(overlap) * 5)
+    score <- score + textPts
+    reasons.APPEND("Shared keywords (" + JOIN(overlap, ", ") + ") (+" + textPts + ")")
+  END IF
+
+  // 5. Temporal Plausibility (+10 pts or -20 pts penalty)
+  diffDays <- (Date(foundItem.occurred_at) - Date(lostItem.occurred_at)) / ONE_DAY
+  IF diffDays < -1 THEN
+    score <- MAX(0, score - 20)
+    reasons.APPEND("Timeline warning: Found date precedes lost date (-20)")
+  ELSE IF diffDays >= -1 AND diffDays <= 7 THEN
+    score <- score + 10
+    reasons.APPEND("Reported within plausible recovery window (+10)")
+  END IF
+
+  RETURN { score: CLAMP(score, 0, 100), reasons: reasons }
+END
+```
+
+### A.2 Case-Sensitive 6-Character Handover Code & SHA-256 Verification
+```text
+ALGORITHM: GenerateCaseSensitiveCode(length = 6)
+CONSTANT ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
+BEGIN
+  bytes <- CryptoRandomBytes(length)
+  code <- ""
+  FOR i FROM 0 TO length - 1 DO
+    code <- code + ALPHABET[bytes[i] MOD LENGTH(ALPHABET)]
+  END FOR
+  RETURN code
+END
+
+ALGORITHM: VerifyHandoverCode(enteredCode, verifierUser)
+BEGIN
+  cleanCode <- TRIM(enteredCode) // Preserves exact uppercase/lowercase characters
+  caseHash <- SHA256(cleanCode)  // No toLowerCase() applied!
+
+  SYNC items FROM NeonPostgreSQL("SELECT * FROM public.items")
+  claim <- FIND approved claim WHERE handover_code == cleanCode OR handover_code_hash == caseHash
+  IF claim EXISTS THEN
+    IF NOW() > claim.handover_expires_at THEN RETURN ERROR("Expired") END IF
+    item <- FIND item WHERE id == claim.item_id
+  ELSE
+    item <- FIND active item WHERE (handover_code OR DeriveDeterministicCode(id)) == cleanCode
+  END IF
+
+  IF item == NULL THEN RETURN ERROR("Invalid case-sensitive handover code") END IF
+  item.status <- "RETURNED"
+  PERSIST item TO NeonPostgreSQL
+  LOG custody events ("HANDOVER_VERIFIED", "RETURNED")
+  AWARD +20 Trust Points to finder (+2 to claimant)
+  DISPATCH Gmail SMTP Confirmation Email & In-App Notification
+  RETURN SUCCESS(item)
+END
+```
+
+### A.3 Levenshtein Edit Distance for Hidden-Detail Challenge Tolerance
+```text
+ALGORITHM: LevenshteinDistance(a, b)
+INPUT:  Two strings a, b
+OUTPUT: Minimum single-character edits (insertions, deletions, substitutions)
+
+BEGIN
+  s1 <- LOWER(TRIM(a)); s2 <- LOWER(TRIM(b))
+  m <- LENGTH(s1); n <- LENGTH(s2)
+  CREATE dp[0..m][0..n]
+  FOR i FROM 0 TO m: dp[i][0] <- i
+  FOR j FROM 0 TO n: dp[0][j] <- j
+  FOR i FROM 1 TO m:
+    FOR j FROM 1 TO n:
+      IF s1[i-1] == s2[j-1] THEN dp[i][j] <- dp[i-1][j-1]
+      ELSE dp[i][j] <- 1 + MIN(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])
+    END FOR
+  END FOR
+  RETURN dp[m][n]
+END
+```
+
+### A.4 Duplicate Report Guard (`backend/lib/duplicateGuard.js`)
+Before inserting a new item, `checkDuplicateReport(userId, newItem, existingItems)` filters active reports created by `userId` in the same `category`, computes Jaccard token similarity across `title` + `description`, and rejects submissions exceeding the similarity threshold with HTTP `409 Conflict` so the board remains clean and spam-free.
+
+---
+
+## APPENDIX B: COMPLETE SQL DDL & DATA DICTIONARY
+
+### B.1 PostgreSQL Schema DDL (Neon Cloud)
+```sql
+CREATE TABLE IF NOT EXISTS public.users (
+  id SERIAL PRIMARY KEY,
+  full_name VARCHAR(255) NOT NULL,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  role VARCHAR(64) DEFAULT 'student',
+  usn_roll VARCHAR(64),
+  department VARCHAR(255),
+  branch VARCHAR(255),
+  section VARCHAR(32),
+  academic_year VARCHAR(64),
+  hostel_block VARCHAR(255),
+  designation VARCHAR(128),
+  is_verified BOOLEAN DEFAULT FALSE,
+  verification_code VARCHAR(16),
+  avatar_url TEXT,
+  points INTEGER DEFAULT 0,
+  fraud_claims INTEGER DEFAULT 0,
+  flagged BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.items (
+  id VARCHAR(128) PRIMARY KEY,
+  type VARCHAR(16) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  category VARCHAR(128) NOT NULL,
+  description TEXT NOT NULL,
+  location_id VARCHAR(64),
+  location_other VARCHAR(255),
+  date_lost_found DATE,
+  time_slot VARCHAR(64),
+  primary_color VARCHAR(64),
+  secondary_color VARCHAR(64),
+  brand VARCHAR(128),
+  identifying_mark TEXT,
+  status VARCHAR(32) DEFAULT 'OPEN',
+  is_high_value BOOLEAN DEFAULT FALSE,
+  is_sensitive BOOLEAN DEFAULT FALSE,
+  id_roll_no VARCHAR(64),
+  verify_question TEXT,
+  verify_answer_hash VARCHAR(128),
+  handover_code VARCHAR(16),
+  images JSONB DEFAULT '[]'::jsonb,
+  user_id VARCHAR(64) NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.claims (
+  id VARCHAR(128) PRIMARY KEY,
+  item_id VARCHAR(128) NOT NULL,
+  claimant_id VARCHAR(64) NOT NULL,
+  message TEXT,
+  answer TEXT,
+  status VARCHAR(32) DEFAULT 'PENDING',
+  handover_code_hash VARCHAR(128),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.abuse_reports (
+  id SERIAL PRIMARY KEY,
+  item_id VARCHAR(128) NOT NULL,
+  reporter_id VARCHAR(64) NOT NULL,
+  reason TEXT NOT NULL,
+  resolved BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+### B.2 Campus Zone Reference Table (`locations` in `backend/lib/db.js`)
+| Location ID | Slug | Campus Location Name | Parent Zone | Coordinates `(x, y)` |
+| :--- | :--- | :--- | :--- | :---: |
+| `loc-1` | `library` | Central Library & Reading Hall | Academic Core | `(28.5, 35.0)` |
+| `loc-2` | `canteen` | Campus Canteen & Cafeteria | Student Amenities | `(62.0, 48.0)` |
+| `loc-3` | `main-gate` | RYMEC Main Arch Gate | Security & Entrance | `(50.0, 92.0)` |
+| `loc-4` | `bus-bay` | College Bus Bay & Parking | Transit Zone | `(82.0, 75.0)` |
+| `loc-5` | `block-mech` | Mechanical Block & Workshops | Engineering Wings | `(22.0, 65.0)` |
+| `loc-6` | `block-ee` | Electrical & Electronics Block | Engineering Wings | `(42.0, 60.0)` |
+| `loc-7` | `cs-it-labs` | CS & IT Laboratory Complex | Computing Center | `(38.0, 25.0)` |
+| `loc-8` | `auditorium` | Sir M. Visvesvaraya Auditorium | Central Facility | `(70.0, 28.0)` |
+| `loc-9` | `sports-ground` | Sports Pavilion & Cricket Ground | Athletics Zone | `(80.0, 18.0)` |
+| `loc-10` | `hostel-road` | Hostel Avenue & Gym Block | Residential Zone | `(15.0, 85.0)` |
+
+---
+
+## APPENDIX C: DETAILED USE CASE SPECIFICATIONS (UC-01 TO UC-10)
+
+### UC-01: Institutional Registration & Email OTP Verification
+- **Actor**: Student or Faculty Member
+- **Precondition**: Valid institutional or personal email and USN/Roll Number.
+- **Main Flow**:
+  1. User opens `/register`, enters full name, email, USN, role (`STUDENT` / `FACULTY`), department, section, academic year, accommodation, and password.
+  2. Backend hashes password using `bcryptjs`, saves record in `public.users`, generates a 6-digit OTP, and dispatches an HTML email via `rymec.ismart12@gmail.com`.
+  3. User enters OTP in `OtpOrbitVerification.tsx`; backend verifies OTP, sets `is_verified = true`, and returns a signed JWT.
+- **Postcondition**: User is authenticated and redirected to `/dashboard`.
+
+### UC-02: Reporting a Lost Item with Multimodal Input
+- **Actor**: Registered User
+- **Main Flow**:
+  1. User navigates to `/report-lost` or `/report?type=LOST`.
+  2. User uploads an image (dominant color auto-extracted via Canvas API) or uses the Voice Report Assistant.
+  3. User selects campus zone on the interactive SVG map or dropdown.
+  4. Backend validates fields, runs Duplicate Guard (`U15`), generates a 6-character case-sensitive `handover_code`, inserts into `public.items`, runs Match Engine (`U1`), sends confirmation email, and pushes a live alert to `ReClaimChatbot`.
+
+### UC-03: Reporting a Found Student ID Card (Private Mode)
+- **Actor**: Finder (Student/Faculty/Security)
+- **Main Flow**:
+  1. Finder selects Category `ID card`, Type `FOUND`, and enters the printed USN/Roll Number.
+  2. Backend detects `id_roll_no`, sets `is_private = true` (concealed from public Browse), matches the USN in `public.users`, and sends a private email + in-app alert directly to the owner.
+
+### UC-04: Submitting & Reviewing an Ownership Claim
+- **Actor**: Claimant & Finder
+- **Main Flow**:
+  1. Claimant opens `/items/:id`, reads the finder's hidden challenge question, and submits proof.
+  2. Finder reviews incoming claims on `/my-items` or `/dashboard` and clicks **Approve**.
+  3. Backend generates a 6-character case-sensitive handover code, hashes it with `sha256CaseSensitive`, sets item status to `CLAIMED` in Neon DB, and emails the claimant.
+
+### UC-05: Handover Desk QR & Case-Sensitive Code Verification
+- **Actor**: Finder, Claimant, or Security Officer
+- **Main Flow**:
+  1. User opens `/handover`, views their QR Pass (`QRCodeSVG`) and 6-character case-sensitive code (e.g., `Ab3Kp9`).
+  2. At physical meetup, the code is scanned or typed into the terminal.
+  3. Backend verifies exact case-sensitive match, updates `status = 'RETURNED'` in Neon DB, awards `+20` points to finder and `+2` to claimant, and sends resolution emails.
+
+### UC-06: One-Click "Mark Resolved" from My Items / Item Detail
+- **Actor**: Item Owner or Admin
+- **Main Flow**:
+  1. Owner clicks **Mark resolved** on `/my-items` or **Mark Resolved (Returned)** on `/items/:id`.
+  2. `PUT /api/items/:id` loads the item from Neon DB, updates `status = 'RETURNED'`, persists via `saveItemToDatabase`, logs a custody event, notifies `ReClaimChatbot`, and sends a confirmation email.
+
+### UC-07: In-App Business Chat & Notification Bot
+- **Actor**: Registered Student / Faculty
+- **Main Flow**:
+  1. User clicks the floating bot icon (`ReClaimChatbot`).
+  2. Bot greets the user by name and USN, syncs `/api/notifications`, displays live Lost/Found/Resolved alerts, and responds to quick-action pills (**My Reports**, **Live Alerts**, **Handover QR**).
+
+### UC-08: Masked In-App Chat with Mutual Consent
+- **Actor**: Claimant & Finder
+- **Main Flow**:
+  1. Both parties exchange profanity-filtered messages inside `MaskedChat.tsx` without exposing phone numbers or emails.
+  2. Only when both parties click **Share Contact**, backend reveals contact details.
+
+### UC-09: Smart Watchlist & Location QR Posters
+- **Actor**: Student / Admin
+- **Main Flow**:
+  1. Student saves keyword/category/zone alerts on `/dashboard` (`U6`).
+  2. Admin generates printable campus zone QR posters (`/admin/posters`) linking to `/near/:slug` (`U9`).
+
+### UC-10: Administrative Moderation, Hotspot Analytics & Citation Certificates
+- **Actor**: Admin / Good Samaritan Finder
+- **Main Flow**:
+  1. Admin inspects campus loss hotspots and resolves abuse flags on `/admin`.
+  2. Finders with verified returns download their official RYMEC Citation Certificate on `/certificate`.
+
+---
+
+## APPENDIX D: FRONTEND & BACKEND MODULE CATALOG
+
+### D.1 Frontend Pages (`frontend/src/pages/`)
+| File | Route | Primary Responsibility |
+| :--- | :--- | :--- |
+| `Home.tsx` | `/` | Hero showcase, live item directory, filter bar, stats strip |
+| `Browse.tsx` | `/browse` | Dedicated searchable item catalog with category/location/status filters |
+| `Report.tsx` | `/report` | Unified Lost/Found report wizard with voice & color extraction |
+| `ReportLost.tsx` | `/report-lost` | Dedicated Lost item submission page with bot notification dispatch |
+| `ReportFound.tsx` | `/report-found` | Dedicated Found item submission page with bot notification dispatch |
+| `ItemDetail.tsx` | `/items/:id` | Full metadata, match ring, custody log, challenge claim form, owner QR & Mark Resolved |
+| `MyItems.tsx` | `/my-items` | User's reports (`All`/`Active`/`Resolved`), Mark Resolved / Reopen, incoming & submitted claims |
+| `Handover.tsx` | `/handover` | Handover Desk displaying QR Passes + 6-char case-sensitive codes & verification terminal |
+| `Dashboard.tsx` | `/dashboard` | 7-tab user hub (Reports, My Claims, Incoming, Watchlist, Points, Notifications, Settings) |
+| `NearLocation.tsx` | `/near/:slug` | Campus zone landing page for QR posters |
+| `Leaderboard.tsx` | `/leaderboard` | Good Samaritan rankings and badges |
+| `Certificate.tsx` | `/certificate` | Printable institutional Citation of Honor |
+| `AdminDashboard.tsx` | `/admin` | Hotspot charts, user directory, abuse resolution, audit logs |
+| `AdminPosters.tsx` | `/admin/posters` | Printable campus zone QR poster generator |
+| `Login.tsx` / `Register.tsx` | `/login`, `/register` | Liquid Glass auth with password & email OTP flows |
+
+### D.2 Backend Modules (`backend/`)
+| File | Responsibility |
+| :--- | :--- |
+| `server.js` | Express app configuration, CORS, JSON limits, route mounting, `/api/health` |
+| `lib/db.js` | Neon PostgreSQL pool, user/item mapping, `verifyHandover`, `generateCaseSensitiveCode`, `sha256CaseSensitive` |
+| `lib/matching.js` | Pure Explainable Smart Match Engine (`scoreMatch`) |
+| `lib/duplicateGuard.js` | Rate limiting, duplicate similarity guard, fraud claim threshold |
+| `lib/mailer.js` | HTML email builder wrapping `emailService.sendEmailNotification` |
+| `services/emailService.js` | Nodemailer Gmail SMTP transporter (`rymec.ismart12@gmail.com`) & OTP template |
+| `middleware/auth.js` | Async JWT verification bound to Neon DB user lookup |
+| `routes/*.js` | REST controllers for `auth`, `items`, `claims`, `handover`, `chat`, `notifications`, `watchlist`, `leaderboard`, `admin`, `maintenance` |
+
+---
+
+## APPENDIX E: COMPREHENSIVE 25-CASE TEST MATRIX
+
+| ID | Category | Test Scenario | Expected Result | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **T01** | Unit | Match Engine exact category + color + spot + text | Score `>= 90` | **PASS** |
+| **T02** | Unit | Match Engine category only | Score `< 50` (no false match) | **PASS** |
+| **T03** | Unit | Found date before lost date by `> 1` day | `-20` penalty applied | **PASS** |
+| **T04** | Unit | Color synonym (`silver` vs `grey`) | `+15` synonym score | **PASS** |
+| **T05** | Unit | Null/undefined descriptions | No runtime crash | **PASS** |
+| **T06** | Unit | Same parent campus zone | `+10` proximity score | **PASS** |
+| **T07** | Unit | Identical title & description tokens | `+15` text score | **PASS** |
+| **T08** | Unit | Disjoint items | Score `0`, empty reasons | **PASS** |
+| **T09** | Auth | Register new student with valid email & USN | User saved in Neon DB + OTP sent | **PASS** |
+| **T10** | Auth | Login & refresh browser as ID 16 or ID 19 | Correct user stays logged in (no Akshay mismatch) | **PASS** |
+| **T11** | Auth | Protected endpoint without JWT | HTTP `401 Unauthorized` | **PASS** |
+| **T12** | Items | Report Lost item and refresh browser | Item persists in Neon DB & displays on reload | **PASS** |
+| **T13** | Items | Report Found item with missing description | Friendly `400` validation error | **PASS** |
+| **T14** | Items | Duplicate report in same category | HTTP `409` Duplicate Warning | **PASS** |
+| **T15** | Items | Found ID card with target USN | `is_private = true`, hidden from Browse, private alert sent | **PASS** |
+| **T16** | Items | Click `Mark resolved` in `/my-items` | `PUT /api/items/:id` updates Neon DB to `RETURNED` + email | **PASS** |
+| **T17** | Items | Click `Reopen` on resolved report | Status returns to `OPEN` in Neon DB | **PASS** |
+| **T18** | Handover | Open `/handover` while signed in | Displays `QRCodeSVG` + 6-char case-sensitive code | **PASS** |
+| **T19** | Handover | Enter wrong-case 6-char code (e.g., `ab3kp9` for `Ab3Kp9`) | Rejected (strictly case-sensitive) | **PASS** |
+| **T20** | Handover | Enter exact case-sensitive code or scan QR payload | Item marked `RETURNED`, +20 pts awarded, email sent | **PASS** |
+| **T21** | Claims | Submit claim & approve by finder | Generates 6-char case-sensitive code + emails claimant | **PASS** |
+| **T22** | Email | Submit Lost, Found, or Resolved action | HTML email dispatched via `rymec.ismart12@gmail.com` | **PASS** |
+| **T23** | Bot | Submit Lost/Found/Resolved while logged in | `ReClaimChatbot` displays live notification & badge | **PASS** |
+| **T24** | Cloud | `GET https://rymec-reclaim-it.vercel.app/api/health` | HTTP `200 OK`, `"status": "ONLINE"` | **PASS** |
+| **T25** | Cloud | `GET https://rymec-reclaim-it.vercel.app/handover` | HTTP `200 OK` SPA route served cleanly | **PASS** |
+
+---
+
+## APPENDIX F: VIVA-VOCE & MENTOR PRESENTATION Q&A
+
+**Q1. Why did you choose Vercel Serverless Functions + Neon PostgreSQL over a traditional single-server deployment?**  
+A: Vercel provides global Edge CDN caching for the React/Vite bundle and zero-config Node.js Serverless Functions (`api/index.js`), while Neon provides serverless connection-pooled PostgreSQL with instant branching and zero idle cost.
+
+**Q2. How does your Explainable Smart Match Engine differ from black-box AI matching?**  
+A: Every match score (`0–100%`) is deterministically computed from five auditable factors (category, color/synonyms, campus zone proximity, token overlap, and timeline plausibility) and returns explicit `reasons` strings so students and security staff know *why* two items were paired.
+
+**Q3. How do you prevent someone from guessing a handover code or falsifying a claim?**  
+A: Handover codes are 6-character mixed-case alphanumeric tokens (`54^6` ≈ 24.8 billion combinations), hashed with case-sensitive SHA-256 (`sha256CaseSensitive`), and paired with a hidden-detail challenge question (`U4`) and rate-limited duplicate/fraud guards (`U15`).
+
+**Q4. Why do items never disappear on page refresh in your serverless deployment?**  
+A: Every item read (`GET /api/items`, `GET /api/items/:id`) and status mutation (`POST`, `PUT`, `DELETE`, `POST /api/handover/verify`) synchronizes directly with `public.items` in Neon PostgreSQL rather than relying solely on ephemeral container memory.
+
+**Q5. How are student privacy and ID cards protected?**  
+A: Found ID cards with a roll number are automatically flagged `is_private = true`, excluded from public search/browse endpoints, and routed privately to the matched student's email and notification inbox. User contact details in claim chats remain masked until both parties grant mutual consent.
+
+**Q6. How do notifications reach students reliably?**  
+A: Every Lost, Found, Claim, and Resolved event awaits HTML email dispatch via Gmail SMTP (`rymec.ismart12@gmail.com`) before completing the serverless response, and updates the in-app **Business Chat Bot** (`ReClaimChatbot`) in real time.

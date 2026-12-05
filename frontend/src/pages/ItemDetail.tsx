@@ -250,7 +250,7 @@ export const ItemDetail: React.FC<ItemDetailProps> = ({ itemId, navigate }) => {
                 <QrCode size={18} className="text-emerald-400" />
                 <div>
                   <strong className="text-white block">Handover In Progress</strong>
-                  <span>Verify the 6-digit TOTP code in person at the campus security desk or via the Handover page.</span>
+                  <span>Verify the 6-character case-sensitive code or QR pass in person at the Handover Desk (/handover).</span>
                 </div>
               </div>
             )}
