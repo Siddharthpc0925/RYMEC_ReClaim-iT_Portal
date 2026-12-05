@@ -5,7 +5,7 @@
 ---
 
 ## 🌐 Live Production Website
-[![Netlify Status](https://api.vercel.com/api/v1/badges/b5fe07e4-7668-4642-a29b-6d81e6df98f1/deploy-status)](https://app.vercel.com/sites/rymec-reclaim-it/deploys)
+[![Vercel Status](https://api.vercel.com/api/v1/badges/b5fe07e4-7668-4642-a29b-6d81e6df98f1/deploy-status)](https://app.vercel.com/sites/rymec-reclaim-it/deploys)
 [![Live Website](https://img.shields.io/badge/Live%20Website-rymec--reclaim--it.vercel.app-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://rymec-reclaim-it.vercel.app)
 [![GitHub Repository](https://img.shields.io/badge/GitHub-RYMEC__ReClaim--iT__Portal-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/nagavakkalagadda/RYMEC_ReClaim-iT_Portal)
 
