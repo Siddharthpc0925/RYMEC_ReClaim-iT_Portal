@@ -11,7 +11,7 @@
 
 ### 🔗 **Live Website URL**: [https://rymec-reclaim-it.netlify.app](https://rymec-reclaim-it.netlify.app)
 
-The official live cloud deployment of **RYMEC ReClaim-iT** is hosted 24/7 on Netlify:
+The official live cloud deployment of **RYMEC ReClaim-iT** is hosted 24/7 on Vercel:
 👉 **[Access RYMEC ReClaim-iT Live Portal](https://rymec-reclaim-it.vercel.app)**
 
 ---
