@@ -7,9 +7,10 @@
 
 ## 🌐 Live Production Website
 [![Live Website](https://img.shields.io/badge/Live%20Website-rymec--reclaim--it.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://rymec-reclaim-it.vercel.app)
-[![GitHub Repository](https://img.shields.io/badge/GitHub-RYMEC__ReClaim--iT__Portal-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/nagavakkalagadda/RYMEC_ReClaim-iT_Portal)
+[![GitHub Repository](https://img.shields.io/badge/GitHub-RYMEC__ReClaim--iT__Portal-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Siddharthpc0925/RYMEC_ReClaim-iT_Portal)
 
 ### 🔗 **Live Website URL**: [https://rymec-reclaim-it.vercel.app](https://rymec-reclaim-it.vercel.app)
+### 📦 **GitHub Repository**: [https://github.com/Siddharthpc0925/RYMEC_ReClaim-iT_Portal.git](https://github.com/Siddharthpc0925/RYMEC_ReClaim-iT_Portal.git)
 
 The official live cloud deployment of **RYMEC ReClaim-iT** is hosted 24/7 on **Vercel**:
 👉 **[Access RYMEC ReClaim-iT Live Portal](https://rymec-reclaim-it.vercel.app)**
@@ -317,6 +318,7 @@ npm run test
 
 ## 🏛️ Comprehensive Documentation
 Detailed project documentation is available in the `/docs` directory:
+- [Complete Project Report (~60 Pages) (`docs/PROJECT_REPORT.md`)](./docs/PROJECT_REPORT.md)
 - [Database ER Diagram (`docs/ER_DIAGRAM.md`)](./docs/ER_DIAGRAM.md)
 - [Use Cases & Walkthroughs (`docs/USE_CASES.md`)](./docs/USE_CASES.md)
 - [Data Flow Diagrams (`docs/DATA_FLOW.md`)](./docs/DATA_FLOW.md)
