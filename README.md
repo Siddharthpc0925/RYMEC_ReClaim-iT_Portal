@@ -317,6 +317,7 @@ npm run test
 
 ## 🏛️ Comprehensive Documentation
 Detailed project documentation is available in the `/docs` directory:
+- [Multidisciplinary CSE Journal Paper (8–10 Pages) (`docs/JOURNAL_PAPER.md`)](./docs/JOURNAL_PAPER.md)
 - [Complete Project Report (~60 Pages) (`docs/PROJECT_REPORT.md`)](./docs/PROJECT_REPORT.md)
 - [Database ER Diagram (`docs/ER_DIAGRAM.md`)](./docs/ER_DIAGRAM.md)
 - [Use Cases & Walkthroughs (`docs/USE_CASES.md`)](./docs/USE_CASES.md)
