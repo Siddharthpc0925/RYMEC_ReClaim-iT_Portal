@@ -163,6 +163,18 @@ In serverless environments, in-memory arrays do not persist across cold starts. 
 1. **Gmail SMTP Gateway (`backend/lib/mailer.js`, `backend/services/emailService.js`)**: Every Lost report, Found report, Claim submission, Claim approval, Handover verification, and Mark Resolved action awaits HTML email delivery via `rymec.ismart12@gmail.com` prior to returning the HTTP response.
 2. **In-App Business Chat Bot (`ReClaimChatbot.tsx`)**: Subscribes to `rymec:notification` browser events and polls `/api/notifications` and `/api/items?my_items=true` for signed-in users, surfacing unread alert badges, live item statuses, and 6-character handover codes in 1 click.
 
+### C. Interdisciplinary Feature Matrix ($C_1$–$C_9$ and $U_1$–$U_{18}$)
+Table II summarizes how the 27 implemented capabilities map across Computer Science, HCI, Security Governance, and Behavioral Engineering:
+
+| Feature Group | Key Modules | Primary Interdisciplinary Domain |
+| :--- | :--- | :--- |
+| **Core Recovery ($C_1$–$C_5$)** | `auth.js`, `items.js`, `handover.js`, `MyItems.tsx` | Software Engineering & Serverless Cloud |
+| **User Hub & Alerts ($C_6$–$C_7$)** | `Dashboard.tsx`, `mailer.js`, `ReClaimChatbot.tsx` | Human-Computer Interaction & Messaging |
+| **Admin & Resilience ($C_8$–$C_9$)** | `AdminDashboard.tsx`, `ToastContext.tsx` | Institutional Governance & UX |
+| **Smart Match & Privacy ($U_1$–$U_6$)** | `matching.js`, `db.js`, `MaskedChat.tsx` | Algorithms, Cryptography & Privacy |
+| **Multimodal & Spatial ($U_7$–$U_{11}$)** | `colorExtractor.ts`, `voiceParser.ts`, `CampusMapSvg.tsx` | Computer Vision, Speech & Spatial Analytics |
+| **Civic Gamification ($U_{12}$–$U_{18}$)** | `Leaderboard.tsx`, `Certificate.tsx`, `duplicateGuard.js` | Behavioral Economics & Anti-Fraud Security |
+
 ---
 
 ## VI. Experimental Evaluation and Results
@@ -187,6 +199,12 @@ All 25 functional, security, and cloud-deployment checks were verified against t
 - **API Health & Live DB Sync**: `GET /api/health` returned `{"status":"ONLINE","app":"RYMEC ReClaim-iT"}`; `GET /api/items` returned live PostgreSQL records across `OPEN` and `RETURNED` statuses.
 - **Session & Persistence Reliability**: Refreshing authenticated sessions across multiple Neon user accounts preserved exact user identity (`email` + `id` binding), and newly reported Lost/Found items persisted across page reloads and cold starts.
 - **Mark Resolved & Case-Sensitive Handover**: Clicking `Mark resolved` on `/my-items` or `/items/:id` updated `status = 'RETURNED'` in Neon PostgreSQL and dispatched confirmation emails; entering wrong-case 6-character codes on `/handover` was rejected while exact case-sensitive codes completed verification and awarded `+20` points.
+
+### C. Interdisciplinary Impact and Operational Discussion
+Beyond algorithmic accuracy, **RYMEC ReClaim-iT** addresses key socio-technical barriers observed on college campuses:
+1. **Reduction in Identity Exposure**: By automatically setting `is_private = true` on found student ID cards and concealing reporter/claimant phone numbers behind mutual-consent masked chat, the system eliminates public PII leakage on campus messaging groups.
+2. **Accountability via Immutable Custody Logs**: Every state transition (`REPORTED` $\rightarrow$ `MATCHED` $\rightarrow$ `CLAIM_REQUESTED` $\rightarrow$ `CLAIM_APPROVED` $\rightarrow$ `HANDOVER_VERIFIED` $\rightarrow$ `RETURNED`) is timestamped with actor attribution, giving campus security officers a verifiable audit trail.
+3. **Behavioral Reinforcement**: Awarding `+20` Good Samaritan Trust Points per verified return and issuing printable institutional Citation Certificates (`Certificate.tsx`) transforms item recovery from an unrewarded chore into a recognized civic contribution.
 
 ---
 
